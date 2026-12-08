@@ -313,11 +313,11 @@
 
 .dashboard-intro {
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);
-  align-items:stretch;
-  gap:clamp(16px,2.8vw,38px);
+  grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+  align-items:center;
+  gap:clamp(18px,3vw,42px);
 }
-.intro-copy { min-width:0; padding-top:7px }
+.intro-copy { min-width:0; padding-top:4px }
 .intro-copy .eyebrow {
   display:flex;
   align-items:center;
@@ -376,7 +376,7 @@
 .intake-card textarea {
   display:block;
   width:100%;
-  min-height:70px;
+  min-height:132px;
   resize:vertical;
   padding:10px 11px;
   border:1px solid var(--field-border);
@@ -647,9 +647,9 @@
 .project-list .list-head { grid-template-columns:var(--project-columns) 32px; padding-inline:12px; gap:8px }
 .project-entry {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 40px;
+  grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
-  padding-right:4px;
+  padding-right:8px;
 }
 .project-entry + .project-entry { border-top:1px solid var(--line) }
 .project-entry .project-row { grid-template-columns:var(--project-columns); gap:8px; padding-inline:12px 7px }
@@ -774,4 +774,332 @@
 @media(max-width:650px) {
   .header-tools .demo-label { display:none }
   .theme-picker { min-width:0 }
+}
+
+
+/* BriefForgeLoader — creative orbital scope-forging loader */
+.forge-loader {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 16px;
+  margin-top: 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--selected-border);
+  background: linear-gradient(145deg, var(--intake-start), var(--intake-end));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 28px -12px rgba(0, 0, 0, 0.65);
+}
+
+.forge-stage {
+  position: relative;
+  height: 112px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 102, 255, 0.16), transparent 72%);
+  border: 1px solid var(--line);
+}
+
+.forge-orbit {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.forge-ring {
+  fill: none;
+  stroke: var(--hero-accent);
+  stroke-opacity: 0.35;
+  stroke-width: 1.25;
+  transform-origin: 90px 60px;
+}
+
+.forge-ring.outer {
+  stroke-dasharray: 5 5;
+  animation: forge-spin 16s linear infinite;
+}
+
+.forge-ring.inner {
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.55;
+  animation: forge-spin-rev 10s linear infinite;
+}
+
+.forge-satellites {
+  transform-origin: 90px 60px;
+  animation: forge-spin 7s linear infinite;
+}
+
+.forge-node.confirmed-dot { fill: var(--green); }
+.forge-node.unclear-dot { fill: var(--amber); }
+.forge-node.missing-dot { fill: var(--rose); }
+
+.forge-core {
+  fill: var(--panel);
+  stroke: var(--hero-accent);
+  stroke-width: 1.6;
+  transform-origin: 90px 60px;
+  animation: forge-pulse 2.2s ease-in-out infinite;
+}
+
+.forge-mark {
+  fill: var(--hero-accent);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.forge-shard {
+  fill: var(--lav);
+  opacity: 0.75;
+}
+
+.forge-shard.s1 { animation: forge-pull-1 2.8s ease-in-out infinite; }
+.forge-shard.s2 { animation: forge-pull-2 3.1s ease-in-out infinite 0.5s; }
+.forge-shard.s3 { animation: forge-pull-3 2.5s ease-in-out infinite 1s; }
+
+.forge-scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(196, 181, 255, 0.16), transparent);
+  transform: translateX(-100%);
+  animation: forge-sweep 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.forge-info { min-width: 0; }
+.forge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.forge-head strong { font-size: 14px; color: var(--text); }
+.forge-time { font-family: var(--mono); font-size: 12px; color: var(--hero-accent); }
+.forge-info p { margin: 0 0 10px; font-size: 12px; }
+
+.forge-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.forge-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--lime), var(--green));
+  transition: width 0.35s ease;
+}
+
+.forge-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.forge-pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--quiet);
+  background: var(--field-bg);
+}
+
+.forge-pill.active {
+  color: var(--hero-accent);
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+.forge-pill.done {
+  color: var(--green);
+  border-color: var(--confirmed-bg);
+  background: var(--confirmed-bg);
+}
+
+@keyframes forge-spin { to { transform: rotate(360deg); } }
+@keyframes forge-spin-rev { to { transform: rotate(-360deg); } }
+@keyframes forge-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.09); }
+}
+@keyframes forge-sweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes forge-pull-1 {
+  0% { transform: translate(0, 0); opacity: 0; }
+  30% { opacity: 0.85; }
+  100% { transform: translate(55px, 24px) scale(0.4); opacity: 0; }
+}
+@keyframes forge-pull-2 {
+  0% { transform: translate(0, 0); opacity: 0; }
+  30% { opacity: 0.85; }
+  100% { transform: translate(-55px, -22px) scale(0.4); opacity: 0; }
+}
+@keyframes forge-pull-3 {
+  0% { transform: translate(0, 0); opacity: 0; }
+  30% { opacity: 0.85; }
+  100% { transform: translate(52px, -22px) scale(0.4); opacity: 0; }
+}
+
+@media (max-width: 640px) {
+  .forge-loader { grid-template-columns: 1fr; }
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-bottom .sidebar-foot {
+  margin-top: 0;
+}
+
+.orbit-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.orbit-select {
+  max-width: 150px;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.project-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.delete-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--quiet);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+
+.delete-button:hover {
+  color: var(--rose);
+  background: var(--missing-bg);
+  border-color: var(--line);
+}
+
+.diff-metrics.four-cols {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.diff-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diff-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: var(--requirement-bg);
+}
+
+.diff-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.diff-card-head strong {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.diff-card-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.diff-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.diff-side {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--field-bg);
+  min-width: 0;
+}
+
+.diff-side-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--quiet);
+  margin-bottom: 4px;
+}
+
+.diff-side strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.diff-side p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .diff-metrics.four-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diff-sides {
+    grid-template-columns: 1fr;
+  }
+}
+
+.metric-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.metric-btn.active {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+.projects-heading-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shortcut-grid.two-cols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

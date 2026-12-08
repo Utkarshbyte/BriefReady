@@ -128,7 +128,6 @@ export interface BackendDiagnostics {
   };
   gemini: {
     configured: boolean;
-    masked_key: string;
     model: string;
     fallback_models: string[];
   };

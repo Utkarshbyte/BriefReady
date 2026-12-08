@@ -298,11 +298,10 @@ def get_diagnostics(db: Session = Depends(get_db)):
     key_configured = bool(
         api_key and api_key not in ("paste_your_actual_key_here", "your_gemini_api_key_here", "your_actual_gemini_api_key")
     )
-    masked_key = f"{api_key[:5]}...{api_key[-4:]}" if key_configured and len(api_key) > 10 else ("configured" if key_configured else "missing")
-    model = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
     fallback_models = [
         m.strip()
-        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite").split(",")
+        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-4-hydrogen").split(",")
         if m.strip()
     ]
 
@@ -315,7 +314,6 @@ def get_diagnostics(db: Session = Depends(get_db)):
         },
         "gemini": {
             "configured": key_configured,
-            "masked_key": masked_key,
             "model": model,
             "fallback_models": fallback_models,
         },

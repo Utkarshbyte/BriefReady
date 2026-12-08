@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { EvidenceMap } from "./EvidenceMap";
+import { BriefForgeLoader } from "./BriefForgeLoader";
 import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult } from "../lib/api";
 import {
   clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
@@ -27,8 +27,9 @@ export function Button({children,onClick,kind="subtle",icon}: {children:ReactNod
   return <button type="button" className={"btn " + kind} onClick={onClick}>{icon && <Icon name={icon}/>} {children}</button>;
 }
 
-function Metric({value,label,icon,tone=""}: {value:number;label:string;icon:string;tone?:string}) {
-  return <div className="metric"><span className={"tile " + tone}><Icon name={icon}/></span><div><strong>{value}</strong><small>{label}</small></div></div>;
+function Metric({value,label,icon,tone="",active=false,onClick}: {value:number;label:string;icon:string;tone?:string;active?:boolean;onClick?:()=>void}) {
+  const content = <><span className={"tile " + tone}><Icon name={icon}/></span><div><strong>{value}</strong><small>{label}</small></div></>;
+  return onClick ? <button type="button" className={"metric metric-btn" + (active ? " active" : "")} aria-pressed={active} onClick={onClick}>{content}</button> : <div className="metric">{content}</div>;
 }
 
 export function ProjectTile({project}:{project:Project}) {
@@ -36,26 +37,36 @@ export function ProjectTile({project}:{project:Project}) {
   return <span className={"tile " + project.tone} aria-hidden="true">{initials}</span>;
 }
 
-export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQuestions,onPin}:{
+export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQuestions,onPin,onDelete}:{
   projects:Project[];
   sample:Project;
   onNew:(request:string)=>void;
-  onSample:(filter?:Filter)=>void;
+  onSample:(target?:Project, filter?:Filter)=>void;
   onOpen:(project:Project)=>void;
   onCompare:()=>void;
   onQuestions:()=>void;
   onPin:(project:Project)=>void;
+  onDelete:(project:Project)=>void;
 }) {
   const [query,setQuery] = useState("");
   const [request,setRequest] = useState("");
+  const [statusFilter,setStatusFilter] = useState<"all" | "review" | "ready">("all");
   const search = useRef<HTMLInputElement>(null);
   const intake = useRef<HTMLTextAreaElement>(null);
-  const matching = projects.filter(project => (project.name + " " + project.client).toLowerCase().includes(query.trim().toLowerCase()));
+  const projectsSection = useRef<HTMLElement>(null);
+  const matching = projects.filter(project => {
+    const matchesQuery = (project.name + " " + project.client).toLowerCase().includes(query.trim().toLowerCase());
+    if (!matchesQuery) return false;
+    if (statusFilter === "all") return true;
+    return projectStatus(project.versions.at(-1)!) === statusFilter;
+  });
+  function pickMetric(next: "all" | "review" | "ready") {
+    setStatusFilter(current => (current === next && next !== "all" ? "all" : next));
+    projectsSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
   const pinned = projects.filter(project => project.pinned);
   const shortcuts = [
-    {label:"Paste a brief", icon:"plus", tone:"lav", action:()=>intake.current?.focus()},
-    {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample()},
-    {label:"Compare scope", icon:"compare", tone:"amber", action:onCompare},
+    {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample(sample)},
     {label:"Sample questions", icon:"question", tone:"teal", action:onQuestions},
   ];
 
@@ -76,41 +87,40 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
         <div className="eyebrow"><Icon name="scope"/> Client brief review</div>
         <h1 id="dashboard-title">Bring scope<br/> <em>into focus.</em></h1>
         <p>Find what’s agreed, what needs a follow-up, and what changed since the last brief.</p>
-        <form className="intake-card" onSubmit={event=>{
-          event.preventDefault();
-          const source = request.trim();
-          if (source) onNew(source);
-        }}>
-          <label htmlFor="dashboard-request"><span className="tile"><Icon name="file"/></span>Paste a client brief</label>
-          <textarea ref={intake} id="dashboard-request" value={request} onChange={event=>setRequest(event.target.value)}
-            placeholder="Paste a client’s email, notes, or request…" maxLength={10000} required />
-          <button className="btn primary" type="submit" disabled={!request.trim()}><Icon name="plus"/> Review brief</button>
-        </form>
       </div>
-      <div className="orbit-card">
-        <div className="orbit-heading">
-          <span className="tile"><Icon name="scope"/></span>
-          <div><h2>Evidence map</h2><p>Northstar Studio · Sample brief</p></div>
-        </div>
-        <EvidenceMap counts={summary(sample.versions[0])} onSelect={onSample}/>
-        <div className="orbit-footer"><Button onClick={()=>onSample()} icon="file">Open sample project</Button></div>
-      </div>
+      <form className="intake-card" onSubmit={event=>{
+        event.preventDefault();
+        const source = request.trim();
+        if (source) onNew(source);
+      }}>
+        <label htmlFor="dashboard-request"><span className="tile"><Icon name="file"/></span>Paste a client brief</label>
+        <textarea ref={intake} id="dashboard-request" value={request} onChange={event=>setRequest(event.target.value)}
+          placeholder="Paste a client’s email, notes, or request…" maxLength={10000} required />
+        <button className="btn primary" type="submit" disabled={!request.trim()}><Icon name="plus"/> Review brief</button>
+      </form>
     </section>
     <section className="metrics" aria-label="Project totals">
-      <Metric value={projects.length} label="Total projects" icon="scope"/>
-      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="review").length} label="Need review" icon="clock" tone="amber"/>
-      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="ready").length} label="Ready" icon="check" tone="teal"/>
+      <Metric value={projects.length} label="Total projects" icon="scope" active={statusFilter==="all"} onClick={()=>pickMetric("all")}/>
+      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="review").length} label="Need review" icon="clock" tone="amber" active={statusFilter==="review"} onClick={()=>pickMetric("review")}/>
+      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="ready").length} label="Ready" icon="check" tone="teal" active={statusFilter==="ready"} onClick={()=>pickMetric("ready")}/>
     </section>
     <section className="shortcuts" aria-labelledby="shortcut-title">
-      <div className="section-head ruled-heading"><h2 id="shortcut-title">Quick actions</h2></div>
-      <div className="shortcut-grid">{shortcuts.map(shortcut=><button key={shortcut.label} className="shortcut" type="button" onClick={shortcut.action}>
+      <div className="section-head ruled-heading"><h2 id="shortcut-title">Sample</h2></div>
+      <div className="shortcut-grid two-cols">{shortcuts.map(shortcut=><button key={shortcut.label} className="shortcut" type="button" onClick={shortcut.action}>
         <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
       </button>)}</div>
     </section>
     <div className="projects-layout">
-      <section aria-labelledby="projects-title">
+      <section ref={projectsSection} aria-labelledby="projects-title">
         <div className="section-head ruled-heading">
-          <h2 id="projects-title">Projects</h2>
+          <div className="projects-heading-group">
+            <h2 id="projects-title">Projects</h2>
+            {statusFilter !== "all" && (
+              <button type="button" className="filter" onClick={()=>setStatusFilter("all")}>
+                {statusFilter === "review" ? "Need review" : "Ready"} ×
+              </button>
+            )}
+          </div>
           <div className="search-wrap"><input className="search" type="search" aria-label="Search projects" placeholder="Search projects" ref={search} value={query} onChange={event=>setQuery(event.target.value)}/><kbd aria-hidden="true">/</kbd></div>
         </div>
         <div className="panel project-list">
@@ -122,9 +132,14 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
               <small className="project-version">v{project.versions.length}</small>
               <small className="project-updated">{project.updated}</small>
             </button>
-            <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
-              <Icon name={project.pinned?"pinned":"star"}/>
-            </button>
+            <div className="project-actions">
+              <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
+                <Icon name={project.pinned?"pinned":"star"}/>
+              </button>
+              <button type="button" className="delete-button" aria-label={`Delete ${project.name}`} onClick={()=>onDelete(project)}>
+                <Icon name="close"/>
+              </button>
+            </div>
           </div>) : <p className="empty">No projects match “{query.trim()}”.</p>}
         </div>
       </section>
@@ -165,7 +180,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
@@ -175,6 +190,7 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   onRevision:()=>void;
   onCompare:()=>void;
   onAudit:()=>void;
+  onDelete:()=>void;
   onSaveBrief:(value:string)=>void;
   onRegenerateQuestions?:()=>Promise<void>;
   onToggle:(id:string)=>void;
@@ -204,7 +220,7 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions"><Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onRevision} kind="primary" icon="plus">Add revision</Button></div>
+      <div className="actions"><Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind="primary" icon="plus">Add revision</Button></div>
     </div>
     <div className="tabs" aria-label="Project workspace sections">
       {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
@@ -241,8 +257,21 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   </>;
 }
 
-function DiffCell({item,kind,empty}: {item?: ScopeChange["before"];kind:string;empty:string}) {
-  return <div className={"diff-cell " + (item ? kind : "")}>{item ? <><strong>{item.title}</strong><p>{item.detail}</p>{item.status && <small>{labels[item.status]}</small>}</> : <small>{empty}</small>}</div>;
+function DiffCell({label,item,empty}: {label:string;item?: ScopeChange["before"];empty:string}) {
+  return (
+    <div className={"diff-side " + (item ? "present" : "absent")}>
+      <span className="diff-side-label">{label}</span>
+      {item ? (
+        <>
+          <strong>{item.title}</strong>
+          <p>{item.detail}</p>
+          {item.status && <small>{labels[item.status]}</small>}
+        </>
+      ) : (
+        <small className="muted">{empty}</small>
+      )}
+    </div>
+  );
 }
 
 export function Compare({project,projects,from,to,backendOnline=false,onRange,onProject,onOpen,onRevision}:{
@@ -310,7 +339,7 @@ export function Compare({project,projects,from,to,backendOnline=false,onRange,on
     }
   }
   return <>
-    <div className="page-head"><div><h1 className="compare-title">Scope compare</h1><p>See what was added, changed or removed between requests.</p></div><Button icon="file" onClick={onOpen}>Open workspace</Button></div>
+    <div className="page-head"><div><h1>Scope compare</h1><p>See what was added, modified, or omitted between request versions.</p></div><div className="actions"><Button icon="file" onClick={onOpen}>Open workspace</Button><Button kind="primary" icon="plus" onClick={onRevision}>Add revision</Button></div></div>
     <div className="compare-controls">
       <label>Project <select className="select" value={project.id} onChange={event=>{const selected=projects.find(item=>item.id===event.target.value);if(selected)onProject(selected);}}>{projects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       {canCompare && <>
@@ -319,21 +348,56 @@ export function Compare({project,projects,from,to,backendOnline=false,onRange,on
       </>}
     </div>
     {canCompare ? <>
-      <div className="metrics diff-metrics" aria-label="Scope change totals">
+      <div className={"metrics diff-metrics" + (isBackendCompare ? " four-cols" : "")} aria-label="Scope change totals">
         <Metric value={diff.filter(row=>row.kind==="added").length} label="Added" icon="plus" tone="teal"/>
         <Metric value={diff.filter(row=>row.kind==="changed").length} label="Modified" icon="compare" tone="amber"/>
         <Metric value={diff.filter(row=>row.kind==="removed" || row.kind==="no_longer_mentioned").length} label="Removed / Omitted" icon="close" tone="lav"/>
         {isBackendCompare && <Metric value={diff.filter(row=>row.kind==="needs_review").length} label="Needs review" icon="question" tone=""/>}
       </div>
       {compareError && <p className="panel form-error" role="alert">{compareError}</p>}
-      <section className="panel diff-panel" aria-label="Version differences">
-        <div className="diff-row diff-heading"><div className="diff-cell"><strong>v{from+1}</strong><small>Earlier request</small></div><div className="diff-cell"><strong>v{to+1}</strong><small>Later request</small></div></div>
-        {loading ? <p className="empty">Comparing versions with Gemini…</p> : diff.length ? diff.map(row=><div className="diff-row" key={row.id}><div className="diff-bar"><Badge status={row.kind}/>{(row.explanation || row.impactNote) && <small className="muted" style={{marginLeft:8}}>{row.explanation}{row.impactNote ? ` · Impact: ${row.impactNote}` : ""}</small>}</div>
-          <DiffCell item={row.before} kind={row.kind==="added"?"":row.kind} empty="Absent from earlier version"/>
-          <DiffCell item={row.after} kind={row.kind==="removed" || row.kind==="no_longer_mentioned"?"":row.kind} empty="Absent from later version"/>
-        </div>) : <p className="empty">No differences between these requests.</p>}
+      <section className="panel" aria-label="Version differences">
+        <div className="panel-head">
+          <div>
+            <h2>Changes: v{from+1} → v{to+1}</h2>
+            <p>{project.name} · {diff.length} {diff.length === 1 ? "item" : "items"}</p>
+          </div>
+          <Badge status="version">v{from+1} vs v{to+1}</Badge>
+        </div>
+        <div className="panel-body">
+          {loading ? (
+            <BriefForgeLoader expectedSeconds={20} label="Comparing versions…" />
+          ) : diff.length ? (
+            <div className="diff-cards">
+              {diff.map(row => (
+                <article className={"diff-card " + row.kind} key={row.id}>
+                  <div className="diff-card-head">
+                    <strong>{row.after?.title ?? row.before?.title ?? "Scope item"}</strong>
+                    <Badge status={row.kind} />
+                  </div>
+                  {(row.explanation || row.impactNote) && (
+                    <p className="diff-card-note">
+                      {row.explanation}
+                      {row.impactNote ? ` Impact: ${row.impactNote}` : ""}
+                    </p>
+                  )}
+                  <div className="diff-sides">
+                    <DiffCell label={`v${from+1} (Earlier)`} item={row.before} empty="Absent from earlier version" />
+                    <DiffCell label={`v${to+1} (Later)`} item={row.after} empty="Absent from later version" />
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty">No differences between these requests.</p>
+          )}
+        </div>
       </section>
-    </> : <p className="panel empty">Add a second client request to compare versions. <button type="button" className="inline-link" onClick={onRevision}>Add revision</button></p>}
+    </> : (
+      <section className="panel">
+        <div className="panel-head"><div><h2>No revisions yet</h2><p>{project.name} only has one request version.</p></div></div>
+        <div className="panel-body"><p className="empty">Add a second client request to compare versions. <button type="button" className="inline-link" onClick={onRevision}>Add revision</button></p></div>
+      </section>
+    )}
   </>;
 }
 
@@ -404,8 +468,9 @@ export function RequestForm({project,initialRequest="",backendOnline=false,onClo
       {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
       <div className="field"><label htmlFor="request">Client request</label><textarea id="request" name="request" defaultValue={initialRequest} placeholder="Paste the client’s wording here…" required maxLength={10000}/></div>
       <p className="form-note">{backendOnline && (!project || project.source === "backend") ? "Requests are analyzed by FastAPI + Gemini and saved to the database." : "Offline demo requests are reviewed locally and kept in this browser."}</p>
+      {pending && <BriefForgeLoader expectedSeconds={30} label="Analyzing with Gemini…" />}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="actions"><button type="button" className="btn subtle" onClick={close} disabled={pending}>Cancel</button><button type="submit" className="btn primary" disabled={pending}>{pending?"Reviewing…":project?"Save revision":"Create project"}</button></div>
+      <div className="actions"><button type="button" className="btn subtle" onClick={close} disabled={pending}>Cancel</button><button type="submit" className="btn primary" disabled={pending}>{pending?"Analyzing…":project?"Save revision":"Create project"}</button></div>
     </div></form>
   </Modal>;
 }
@@ -541,7 +606,7 @@ export function SettingsView({
           <div className="panel-body">
             <div className="audit">
               <strong>API Key</strong>
-              <p>{diag ? (diag.gemini.configured ? `Configured (${diag.gemini.masked_key})` : "Missing in backend/.env") : "Unknown"}</p>
+              <p>{diag ? (diag.gemini.configured ? "Configured (hidden on server)" : "Missing in backend/.env") : "Unknown"}</p>
             </div>
             <div className="audit">
               <strong>Primary Model</strong>

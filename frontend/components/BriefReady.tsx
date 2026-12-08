@@ -266,6 +266,26 @@ export function BriefReady() {
     setBackendOnline(healthy);
   }
 
+  async function handleDeleteProject(target: Project) {
+    if (!window.confirm(`Delete "${target.name}"?`)) return;
+    if (target.source === "backend" && backendOnline) {
+      try {
+        await api.deleteProject(target.id);
+      } catch (err) {
+        announce(err instanceof Error ? err.message : "Could not delete project from backend.");
+        return;
+      }
+    }
+    const remaining = projects.filter(item => item.id !== target.id);
+    const nextList = remaining.length ? remaining : samples;
+    commit(nextList, `Deleted "${target.name}".`);
+    if (projectId === target.id) {
+      setProjectId(nextList[0].id);
+      setVersion(0);
+      if (view !== "dashboard") setView("dashboard");
+    }
+  }
+
   function togglePin(target: Project) {
     commit(
       projects.map(item => (item.id === target.id ? { ...item, pinned: !item.pinned } : item)),
@@ -290,9 +310,6 @@ export function BriefReady() {
             <button type="button" className={"nav " + (view === "compare" ? "active" : "")} aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
               <Icon name="compare" /><span>Scope compare</span>
             </button>
-            <button type="button" className={"nav " + (view === "settings" ? "active" : "")} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
-              <Icon name="settings" /><span>Settings</span>
-            </button>
           </nav>
           <nav aria-label="Recent projects">
             <div className="nav-label">Recent projects</div>
@@ -309,12 +326,10 @@ export function BriefReady() {
               </button>
             ))}
           </nav>
-          <div className="sidebar-foot">
-            <span className="avatar" aria-hidden="true">BR</span>
-            <div>
-              <strong>BriefReady</strong>
-              <small>{backendOnline ? "Gemini API active" : "Local workspace"}</small>
-            </div>
+          <div className="sidebar-bottom">
+            <button type="button" className={"nav " + (view === "settings" ? "active" : "")} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
+              <Icon name="settings" /><span>Settings</span>
+            </button>
           </div>
         </aside>
         <div className="main-shell">
@@ -332,9 +347,6 @@ export function BriefReady() {
               )}
             </div>
             <div className="header-tools">
-              <span className="demo-label">
-                {backendOnline === null ? "Checking API…" : backendOnline ? "FastAPI + Gemini" : "Offline demo"}
-              </span>
               <div className="theme-picker">
                 <span className="theme-swatch" aria-hidden="true" />
                 <select aria-label="Color theme" value={theme} onChange={event => changeTheme(event.target.value)}>
@@ -355,11 +367,12 @@ export function BriefReady() {
                   setNewRequest(request);
                   setDialog("new");
                 }}
-                onSample={filter => navigate("workspace", sample, 0, filter)}
+                onSample={(target = sample, filter = "all") => navigate("workspace", target, target.versions.length - 1, filter)}
                 onOpen={item => navigate("workspace", item)}
                 onCompare={() => navigate("compare", sample)}
                 onQuestions={() => navigate("workspace", sample, sample.versions.length - 1, "all", "questions")}
                 onPin={togglePin}
+                onDelete={handleDeleteProject}
               />
             )}
             {view === "workspace" && (
@@ -377,6 +390,7 @@ export function BriefReady() {
                 onRevision={() => setDialog("revision")}
                 onCompare={compare}
                 onAudit={() => setDialog("audit")}
+                onDelete={() => handleDeleteProject(project)}
                 onSaveBrief={handleSaveBrief}
                 onRegenerateQuestions={project.source === "backend" && backendOnline ? handleRegenerateQuestions : undefined}
                 onToggle={toggle}
