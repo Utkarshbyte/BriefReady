@@ -49,10 +49,10 @@ class GeminiProvider:
         if not api_key or api_key in ("paste_your_actual_key_here", "your_gemini_api_key_here"):
             raise LLMProviderError("GEMINI_API_KEY is missing or not configured in .env")
 
-        self.model_name = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+        self.model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
         fallback_raw = os.getenv(
             "GEMINI_FALLBACK_MODELS",
-            "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite",
+            "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-4-hydrogen",
         )
         self.fallback_models = [m.strip() for m in fallback_raw.split(",") if m.strip() and m.strip() != self.model_name]
         self.last_used_model = self.model_name
