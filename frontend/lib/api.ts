@@ -1,0 +1,287 @@
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://127.0.0.1:8000";
+
+export type BackendRequirementStatus = "confirmed" | "unclear" | "missing";
+export type BackendRequirementCategory =
+  | "objective"
+  | "feature"
+  | "constraint"
+  | "deadline"
+  | "responsibility"
+  | "other";
+export type BackendQuestionPriority = "high" | "medium" | "low";
+export type BackendChangeType =
+  | "added"
+  | "modified"
+  | "unchanged"
+  | "no_longer_mentioned"
+  | "needs_review";
+
+export interface BackendProjectOut {
+  id: string;
+  name: string;
+}
+
+export interface BackendVersionOut {
+  id: string;
+  project_id: string;
+  version_number: number;
+  original_text: string;
+}
+
+export interface BackendProjectDetailOut {
+  id: string;
+  name: string;
+  created_at: string;
+  versions: BackendVersionOut[];
+}
+
+export interface BackendEvidenceSpan {
+  quote: string;
+  start: number | null;
+  end: number | null;
+  verified: boolean;
+  multiple_matches: boolean;
+}
+
+export interface BackendRequirementOut {
+  id: string;
+  title: string;
+  category: BackendRequirementCategory;
+  status: BackendRequirementStatus;
+  source_quote: string | null;
+  evidence_verified: boolean;
+  evidence_spans: BackendEvidenceSpan[];
+  reason: string | null;
+}
+
+export interface BackendQuestionOut {
+  id: string;
+  requirement_id: string;
+  question: string;
+  priority: BackendQuestionPriority;
+}
+
+export interface BackendAnalysisSummary {
+  confirmed: number;
+  unclear: number;
+  missing: number;
+  unverified_quotes: number;
+}
+
+export interface BackendAnalysisResponse {
+  analysis_id: string;
+  project_id: string;
+  version_id: string;
+  status: "completed" | "partial";
+  project_name: string | null;
+  summary: BackendAnalysisSummary;
+  requirements: BackendRequirementOut[];
+  questions: BackendQuestionOut[];
+}
+
+export interface BackendBriefOut {
+  id: string;
+  project_id: string;
+  version_id: string | null;
+  content: string;
+  updated_at: string;
+}
+
+export interface BackendScopeChangeOut {
+  id: string;
+  type: BackendChangeType;
+  title: string;
+  category: BackendRequirementCategory | null;
+  old_requirement_id: string | null;
+  new_requirement_id: string | null;
+  old_evidence: string | null;
+  new_evidence: string | null;
+  explanation: string | null;
+  impact_note: string | null;
+}
+
+export interface BackendComparisonSummary {
+  added: number;
+  modified: number;
+  unchanged: number;
+  no_longer_mentioned: number;
+  needs_review: number;
+}
+
+export interface BackendComparisonResponse {
+  comparison_id: string;
+  project_id: string;
+  old_version_id: string;
+  new_version_id: string;
+  created_at: string;
+  summary: BackendComparisonSummary;
+  changes: BackendScopeChangeOut[];
+}
+
+export interface BackendDiagnostics {
+  backend: string;
+  database: {
+    ok: boolean;
+    dialect: string;
+    error: string | null;
+  };
+  gemini: {
+    configured: boolean;
+    masked_key: string;
+    model: string;
+    fallback_models: string[];
+  };
+}
+
+export interface BackendGeminiTestResult {
+  ok: boolean;
+  model: string;
+  latency_ms: number;
+  reply?: string;
+  error?: string;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    let code: string | undefined;
+    try {
+      const body = await response.json();
+      const err = body?.detail?.error ?? body?.error;
+      if (err?.message) message = err.message;
+      if (err?.code) code = err.code;
+    } catch {
+      // Ignore JSON parse errors on error bodies.
+    }
+    throw new ApiError(message, response.status, code);
+  }
+
+  return (await response.json()) as T;
+}
+
+export const api = {
+  async checkHealth(): Promise<boolean> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/health`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      return data?.status === "ok";
+    } catch {
+      return false;
+    }
+  },
+
+  listProjects(): Promise<BackendProjectOut[]> {
+    return request<BackendProjectOut[]>("/api/projects");
+  },
+
+  getProject(projectId: string): Promise<BackendProjectDetailOut> {
+    return request<BackendProjectDetailOut>(`/api/projects/${encodeURIComponent(projectId)}`);
+  },
+
+  createProject(name: string): Promise<BackendProjectOut> {
+    return request<BackendProjectOut>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deleteProject(projectId: string): Promise<{ deleted: boolean; id: string }> {
+    return request<{ deleted: boolean; id: string }>(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  createVersion(projectId: string, originalText: string): Promise<BackendVersionOut> {
+    return request<BackendVersionOut>(`/api/projects/${encodeURIComponent(projectId)}/versions`, {
+      method: "POST",
+      body: JSON.stringify({ original_text: originalText }),
+    });
+  },
+
+  analyzeVersion(versionId: string, forceReanalysis = false): Promise<BackendAnalysisResponse> {
+    return request<BackendAnalysisResponse>(`/api/versions/${encodeURIComponent(versionId)}/analyze`, {
+      method: "POST",
+      body: JSON.stringify({ force_reanalysis: forceReanalysis }),
+    });
+  },
+
+  getLatestAnalysis(versionId: string): Promise<BackendAnalysisResponse> {
+    return request<BackendAnalysisResponse>(`/api/versions/${encodeURIComponent(versionId)}/analysis`);
+  },
+
+  regenerateQuestions(analysisId: string): Promise<BackendQuestionOut[]> {
+    return request<BackendQuestionOut[]>(`/api/analyses/${encodeURIComponent(analysisId)}/questions`, {
+      method: "POST",
+    });
+  },
+
+  generateBrief(projectId: string, versionId?: string): Promise<BackendBriefOut> {
+    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief`, {
+      method: "POST",
+      body: JSON.stringify(versionId ? { version_id: versionId } : {}),
+    });
+  },
+
+  getLatestBrief(projectId: string): Promise<BackendBriefOut> {
+    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief`);
+  },
+
+  updateBrief(briefId: string, content: string): Promise<BackendBriefOut> {
+    return request<BackendBriefOut>(`/api/briefs/${encodeURIComponent(briefId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ content }),
+    });
+  },
+
+  compareVersions(
+    projectId: string,
+    oldVersionId: string,
+    newVersionId: string,
+    useLlm = true,
+  ): Promise<BackendComparisonResponse> {
+    return request<BackendComparisonResponse>(`/api/projects/${encodeURIComponent(projectId)}/comparisons`, {
+      method: "POST",
+      body: JSON.stringify({
+        old_version_id: oldVersionId,
+        new_version_id: newVersionId,
+        use_llm: useLlm,
+      }),
+    });
+  },
+
+  listComparisons(projectId: string): Promise<BackendComparisonResponse[]> {
+    return request<BackendComparisonResponse[]>(`/api/projects/${encodeURIComponent(projectId)}/comparisons`);
+  },
+
+  getDiagnostics(): Promise<BackendDiagnostics> {
+    return request<BackendDiagnostics>("/api/diagnostics");
+  },
+
+  testGemini(): Promise<BackendGeminiTestResult> {
+    return request<BackendGeminiTestResult>("/api/diagnostics/gemini", {
+      method: "POST",
+    });
+  },
+};

@@ -1,28 +1,28 @@
 {
-  "analysis_id": "anl_da31054166",
-  "project_id": "proj_a683597bbb",
-  "version_id": "ver_6c90409c8e",
+  "analysis_id": "anl_8f2ccd899f",
+  "project_id": "proj_26099abc07",
+  "version_id": "ver_3e7075610c",
   "status": "completed",
-  "project_name": "Customer Portal",
+  "project_name": null,
   "summary": {
     "confirmed": 2,
-    "unclear": 3,
-    "missing": 1,
+    "unclear": 4,
+    "missing": 3,
     "unverified_quotes": 0
   },
   "requirements": [
     {
       "id": "REQ-001",
-      "title": "Customer Portal with Authentication",
-      "category": "feature",
+      "title": "Build a customer portal",
+      "category": "objective",
       "status": "confirmed",
-      "source_quote": "customer portal with email and password login",
+      "source_quote": "we need a customer portal",
       "evidence_verified": true,
       "evidence_spans": [
         {
-          "quote": "customer portal with email and password login",
-          "start": 20,
-          "end": 65,
+          "quote": "we need a customer portal",
+          "start": 10,
+          "end": 35,
           "verified": true,
           "multiple_matches": false
         }
@@ -31,7 +31,25 @@
     },
     {
       "id": "REQ-002",
-      "title": "Admin Dashboard",
+      "title": "Email and password authentication",
+      "category": "feature",
+      "status": "confirmed",
+      "source_quote": "email and password login",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "email and password login",
+          "start": 41,
+          "end": 65,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "REQ-003",
+      "title": "Admin dashboard design and capabilities",
       "category": "feature",
       "status": "unclear",
       "source_quote": "clean admin dashboard",
@@ -45,31 +63,31 @@
           "multiple_matches": false
         }
       ],
-      "reason": "The requirement for a 'clean' admin dashboard is subjective and does not define the functional scope or design specifications."
+      "reason": "The term 'clean' is subjective, and the specific data, actions, and management features required in the admin dashboard are not described."
     },
     {
-      "id": "REQ-003",
-      "title": "Dashboard Loading Performance",
+      "id": "REQ-004",
+      "title": "Dashboard performance target",
       "category": "constraint",
       "status": "unclear",
-      "source_quote": "dashboard loads super fast",
+      "source_quote": "loads super fast",
       "evidence_verified": true,
       "evidence_spans": [
         {
-          "quote": "dashboard loads super fast",
-          "start": 110,
+          "quote": "loads super fast",
+          "start": 120,
           "end": 136,
           "verified": true,
           "multiple_matches": false
         }
       ],
-      "reason": "The term 'super fast' is vague and does not provide measurable performance benchmarks or page load time limits."
+      "reason": "'Super fast' is subjective and does not specify measurable load-time targets, expected data volumes, or concurrent user counts."
     },
     {
-      "id": "REQ-004",
-      "title": "Mobile Compatibility",
+      "id": "REQ-005",
+      "title": "Mobile compatibility scope",
       "category": "constraint",
-      "status": "confirmed",
+      "status": "unclear",
       "source_quote": "works on mobile",
       "evidence_verified": true,
       "evidence_spans": [
@@ -81,11 +99,11 @@
           "multiple_matches": false
         }
       ],
-      "reason": null
+      "reason": "It is unclear whether this requires a responsive web interface or native mobile apps, and which screen sizes, operating systems, or browsers must be supported."
     },
     {
-      "id": "REQ-005",
-      "title": "Launch Target Date",
+      "id": "REQ-006",
+      "title": "Project launch deadline",
       "category": "deadline",
       "status": "unclear",
       "source_quote": "We will decide on the launch deadline next week.",
@@ -99,42 +117,80 @@
           "multiple_matches": false
         }
       ],
-      "reason": "The project launch deadline has not yet been established."
+      "reason": "No target launch date or delivery milestones have been established yet."
     },
     {
-      "id": "REQ-006",
-      "title": "Hosting and Deployment Platform",
-      "category": "constraint",
+      "id": "REQ-007",
+      "title": "Customer portal core features",
+      "category": "feature",
       "status": "missing",
       "source_quote": null,
       "evidence_verified": false,
       "evidence_spans": [],
-      "reason": "No hosting provider or deployment environment details were provided."
+      "reason": "Besides login, the request does not specify what actions or information customers should access inside the portal."
+    },
+    {
+      "id": "REQ-008",
+      "title": "User roles and access permissions",
+      "category": "feature",
+      "status": "missing",
+      "source_quote": null,
+      "evidence_verified": false,
+      "evidence_spans": [],
+      "reason": "No details are provided on the different user roles (such as customer vs. admin tiers) or permission boundaries."
+    },
+    {
+      "id": "REQ-009",
+      "title": "Hosting, platform, and maintenance responsibilities",
+      "category": "responsibility",
+      "status": "missing",
+      "source_quote": null,
+      "evidence_verified": false,
+      "evidence_spans": [],
+      "reason": "The request omits expectations for hosting environment, existing tech stack integrations, and who owns deployment or ongoing support."
     }
   ],
   "questions": [
     {
       "id": "Q-001",
-      "requirement_id": "REQ-002",
-      "question": "Could you clarify what features, management tools, and metrics should be included in the admin dashboard?",
+      "requirement_id": "REQ-003",
+      "question": "What specific metrics, views, and management actions do you need in the admin dashboard, and do you have any visual style references for what 'clean' looks like to your team?",
       "priority": "high"
     },
     {
       "id": "Q-002",
-      "requirement_id": "REQ-003",
-      "question": "What is your target maximum page load time or performance standard for the admin dashboard?",
+      "requirement_id": "REQ-004",
+      "question": "Do you have a specific target page load time (for example, under 2 seconds) and an estimate of expected dataset size or concurrent users for the dashboard?",
       "priority": "medium"
     },
     {
       "id": "Q-003",
       "requirement_id": "REQ-005",
-      "question": "What target launch date range do you have in mind once the decision is finalized next week?",
+      "question": "By 'works on mobile,' do you mean a mobile-responsive web application, or do you also need dedicated iOS/Android apps? Are there specific devices or browsers we should prioritize?",
       "priority": "high"
     },
     {
       "id": "Q-004",
       "requirement_id": "REQ-006",
-      "question": "Do you have a preferred cloud platform or hosting environment (e.g., AWS, Vercel, GCP) for deploying the application?",
+      "question": "Once your team discusses the timeline next week, could you share your target launch date and any intermediate milestones we should plan around?",
+      "priority": "high"
+    },
+    {
+      "id": "Q-005",
+      "requirement_id": "REQ-007",
+      "question": "What core features and workflows should customers be able to use after logging into the portal (such as viewing orders, managing profiles, downloading documents, or submitting tickets)?",
+      "priority": "high"
+    },
+    {
+      "id": "Q-006",
+      "requirement_id": "REQ-008",
+      "question": "What user roles are needed (e.g., standard customers, super-admins, support staff), and what permissions should each role have?",
+      "priority": "medium"
+    },
+    {
+      "id": "Q-007",
+      "requirement_id": "REQ-009",
+      "question": "Do you have preferred hosting providers, technology requirements, or existing systems we need to integrate with, and who will manage deployment and post-launch maintenance?",
       "priority": "medium"
     }
   ]

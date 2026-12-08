@@ -1,0 +1,568 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { EvidenceMap } from "./EvidenceMap";
+import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult } from "../lib/api";
+import {
+  clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
+  labels, mapBackendComparison, projectStatus, quoteRange, reviewStatuses, summary,
+} from "../lib/review";
+import type { Project, ReviewStatus, ScopeChange, Version } from "../lib/review";
+
+export type Filter = "all" | ReviewStatus;
+export type WorkspaceTab = "review" | "brief" | "questions";
+export const tabLabels: Record<WorkspaceTab,string> = {review:"Review",brief:"Editable brief",questions:"Client questions"};
+
+export function Badge({status,children}: {status:keyof typeof labels; children?: ReactNode}) {
+  return <span className={"badge " + status}>{children ?? labels[status]}</span>;
+}
+
+export function Icon({name}: {name: string}) {
+  const signs: Record<string,string> = {dashboard:"▦",compare:"⇄",settings:"⚙",file:"▤",plus:"+",audit:"◈",check:"✓",clock:"◷",copy:"▢",scope:"◇",next:"›",close:"×",question:"?",star:"☆",pinned:"★"};
+  return <span className="icon" aria-hidden="true">{signs[name]}</span>;
+}
+
+export function Button({children,onClick,kind="subtle",icon}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string}) {
+  return <button type="button" className={"btn " + kind} onClick={onClick}>{icon && <Icon name={icon}/>} {children}</button>;
+}
+
+function Metric({value,label,icon,tone=""}: {value:number;label:string;icon:string;tone?:string}) {
+  return <div className="metric"><span className={"tile " + tone}><Icon name={icon}/></span><div><strong>{value}</strong><small>{label}</small></div></div>;
+}
+
+export function ProjectTile({project}:{project:Project}) {
+  const initials = project.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase();
+  return <span className={"tile " + project.tone} aria-hidden="true">{initials}</span>;
+}
+
+export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQuestions,onPin}:{
+  projects:Project[];
+  sample:Project;
+  onNew:(request:string)=>void;
+  onSample:(filter?:Filter)=>void;
+  onOpen:(project:Project)=>void;
+  onCompare:()=>void;
+  onQuestions:()=>void;
+  onPin:(project:Project)=>void;
+}) {
+  const [query,setQuery] = useState("");
+  const [request,setRequest] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const intake = useRef<HTMLTextAreaElement>(null);
+  const matching = projects.filter(project => (project.name + " " + project.client).toLowerCase().includes(query.trim().toLowerCase()));
+  const pinned = projects.filter(project => project.pinned);
+  const shortcuts = [
+    {label:"Paste a brief", icon:"plus", tone:"lav", action:()=>intake.current?.focus()},
+    {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample()},
+    {label:"Compare scope", icon:"compare", tone:"amber", action:onCompare},
+    {label:"Sample questions", icon:"question", tone:"teal", action:onQuestions},
+  ];
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      const element = event.target as HTMLElement | null;
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || element?.closest("input, textarea, [contenteditable=true]") || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      search.current?.focus();
+    }
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
+
+  return <>
+    <section className="dashboard-intro" aria-labelledby="dashboard-title">
+      <div className="intro-copy">
+        <div className="eyebrow"><Icon name="scope"/> Client brief review</div>
+        <h1 id="dashboard-title">Bring scope<br/> <em>into focus.</em></h1>
+        <p>Find what’s agreed, what needs a follow-up, and what changed since the last brief.</p>
+        <form className="intake-card" onSubmit={event=>{
+          event.preventDefault();
+          const source = request.trim();
+          if (source) onNew(source);
+        }}>
+          <label htmlFor="dashboard-request"><span className="tile"><Icon name="file"/></span>Paste a client brief</label>
+          <textarea ref={intake} id="dashboard-request" value={request} onChange={event=>setRequest(event.target.value)}
+            placeholder="Paste a client’s email, notes, or request…" maxLength={10000} required />
+          <button className="btn primary" type="submit" disabled={!request.trim()}><Icon name="plus"/> Review brief</button>
+        </form>
+      </div>
+      <div className="orbit-card">
+        <div className="orbit-heading">
+          <span className="tile"><Icon name="scope"/></span>
+          <div><h2>Evidence map</h2><p>Northstar Studio · Sample brief</p></div>
+        </div>
+        <EvidenceMap counts={summary(sample.versions[0])} onSelect={onSample}/>
+        <div className="orbit-footer"><Button onClick={()=>onSample()} icon="file">Open sample project</Button></div>
+      </div>
+    </section>
+    <section className="metrics" aria-label="Project totals">
+      <Metric value={projects.length} label="Total projects" icon="scope"/>
+      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="review").length} label="Need review" icon="clock" tone="amber"/>
+      <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="ready").length} label="Ready" icon="check" tone="teal"/>
+    </section>
+    <section className="shortcuts" aria-labelledby="shortcut-title">
+      <div className="section-head ruled-heading"><h2 id="shortcut-title">Quick actions</h2></div>
+      <div className="shortcut-grid">{shortcuts.map(shortcut=><button key={shortcut.label} className="shortcut" type="button" onClick={shortcut.action}>
+        <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
+      </button>)}</div>
+    </section>
+    <div className="projects-layout">
+      <section aria-labelledby="projects-title">
+        <div className="section-head ruled-heading">
+          <h2 id="projects-title">Projects</h2>
+          <div className="search-wrap"><input className="search" type="search" aria-label="Search projects" placeholder="Search projects" ref={search} value={query} onChange={event=>setQuery(event.target.value)}/><kbd aria-hidden="true">/</kbd></div>
+        </div>
+        <div className="panel project-list">
+          <div className="list-head" aria-hidden="true"><span>Project</span><span>Status</span><span>Version</span><span>Activity</span><span /></div>
+          {matching.length ? matching.map(project=><div key={project.id} className="project-entry">
+            <button type="button" className="project-row" onClick={()=>onOpen(project)}>
+              <span className="project-name"><ProjectTile project={project}/><span><strong>{project.name}</strong><small>{project.client}</small></span></span>
+              <Badge status={projectStatus(project.versions.at(-1)!)}/>
+              <small className="project-version">v{project.versions.length}</small>
+              <small className="project-updated">{project.updated}</small>
+            </button>
+            <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
+              <Icon name={project.pinned?"pinned":"star"}/>
+            </button>
+          </div>) : <p className="empty">No projects match “{query.trim()}”.</p>}
+        </div>
+      </section>
+      <section aria-labelledby="pinned-title">
+        <div className="section-head ruled-heading"><h2 id="pinned-title">Pinned projects</h2></div>
+        {pinned.length ? <div className="panel pinned-list">{pinned.map(project=><button type="button" className="pinned-project" key={project.id} onClick={()=>onOpen(project)}>
+          <span className="project-name"><ProjectTile project={project}/><span><strong>{project.name}</strong><small>{project.client}</small></span></span><Icon name="next"/>
+        </button>)}</div> : <div className="panel pinned-empty">
+          <span className="tile amber"><Icon name="star"/></span>
+          <h3>No pinned projects yet</h3><p>Star a project to keep it here.</p>
+        </div>}
+      </section>
+    </div>
+  </>;
+}
+
+function VersionOptions({project}:{project:Project}) {
+  return project.versions.map((_,index)=><option key={index} value={index}>v{index+1}{index===project.versions.length-1 ? " · Latest" : ""}</option>);
+}
+
+function SourcePanel({version,index,selected}:{version:Version;index:number;selected?:Version["items"][number]}) {
+  const range = quoteRange(version,selected);
+  const highlight = useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const mark = highlight.current;
+    if (!mark) return;
+    const rect = mark.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      mark.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+    }
+  },[selected]);
+  return <aside className="panel source" aria-labelledby="source-title">
+    <div className="panel-head"><div><h2 id="source-title">Original request</h2><p>Client wording</p></div><Badge status="version">v{index+1}</Badge></div>
+    <div className="panel-body source-text" id="source-text" tabIndex={0}>
+      {range ? <>{version.source.slice(0,range.start)}<mark ref={highlight}>{version.source.slice(range.start,range.end)}</mark>{version.source.slice(range.end)}</> : version.source}
+    </div>
+    <div className="source-note" aria-live="polite">{range ? `Highlighted evidence for ${selected?.title}.` : "Select a requirement with a source quote to see the client’s wording."}</div>
+  </aside>;
+}
+
+export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+  project:Project;
+  index:number;
+  tab:WorkspaceTab;
+  initialFilter:Filter;
+  onTab:(tab:WorkspaceTab)=>void;
+  onVersion:(version:number)=>void;
+  onRevision:()=>void;
+  onCompare:()=>void;
+  onAudit:()=>void;
+  onSaveBrief:(value:string)=>void;
+  onRegenerateQuestions?:()=>Promise<void>;
+  onToggle:(id:string)=>void;
+  onCopy:(value:string,label:string)=>void;
+}) {
+  const version = project.versions[index];
+  const [filter,setFilter] = useState<Filter>(initialFilter);
+  const [selectedId,setSelectedId] = useState("");
+  const [brief,setBrief] = useState(version.brief ?? defaultBrief(project,version));
+  const [regenerating,setRegenerating] = useState(false);
+  const counts = summary(version);
+  const items = version.items.filter(item=>filter==="all" || item.status===filter);
+  const selected = version.items.find(item=>item.id===selectedId);
+  const deliverables = version.items.filter(item=>item.status==="confirmed" && item.deliverable!==false);
+  const questions = clientQuestions(version);
+
+  async function regenerate() {
+    if (!onRegenerateQuestions || regenerating) return;
+    setRegenerating(true);
+    try {
+      await onRegenerateQuestions();
+    } finally {
+      setRegenerating(false);
+    }
+  }
+
+  return <>
+    <div className="page-head">
+      <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
+      <div className="actions"><Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onRevision} kind="primary" icon="plus">Add revision</Button></div>
+    </div>
+    <div className="tabs" aria-label="Project workspace sections">
+      {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
+      <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
+    </div>
+    <div className="compare-controls"><label>Viewing <select className="select" value={index} onChange={event=>onVersion(Number(event.target.value))}><VersionOptions project={project}/></select></label></div>
+    <div className="work-grid">
+      {tab==="review" && <section className="panel" aria-labelledby="review-title">
+        <div className="panel-head"><div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div></div>
+        <div className="panel-body">
+          <div className="filters" aria-label="Filter requirements">
+            {(["all",...reviewStatuses] as Filter[]).map(key=><button key={key} type="button" className="filter" aria-pressed={key===filter} onClick={()=>{setFilter(key);setSelectedId("");}}>{key==="all" ? "All" : labels[key]} <span>{key==="all" ? version.items.length : counts[key]}</span></button>)}
+          </div>
+          {items.length ? items.map(item=>{
+            const linked = quoteRange(version,item)!==null;
+            const body = <><span className="req-head"><strong>{item.title}</strong><Badge status={item.status}/></span><span className="muted">{item.detail}</span>{linked && <span className="quote-caption">“{item.quote}”</span>}</>;
+            return linked ? <button key={item.id} className={"requirement " + (selectedId===item.id?"selected":"")} data-quote="" type="button" onClick={()=>setSelectedId(item.id)} aria-controls="source-text" aria-pressed={selectedId===item.id}>{body}</button> : <div key={item.id} className="requirement">{body}</div>;
+          }) : <p className="empty">No requirements with this status.</p>}
+          {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} onChange={()=>onToggle(item.id)}/>{item.detail}</label>)}</div>}
+        </div>
+      </section>}
+      {tab==="brief" && <section className="panel">
+        <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
+        <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" value={brief} onChange={event=>setBrief(event.target.value)}/></div>
+          <div className="actions"><Button kind="primary" icon="check" onClick={()=>onSaveBrief(brief)}>Save brief</Button><Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button><Button icon="file" onClick={()=>downloadMarkdown(`${project.name.toLowerCase().replace(/[^a-z0-9]+/g,"-") || "brief"}-v${index+1}.md`,brief)}>Export .md</Button></div>
+        </div>
+      </section>}
+      {tab==="questions" && <section className="panel">
+        <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}</div></div>
+        <div className="panel-body">{questions.length ? questions.map(item=><div className="question" key={item.id}><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
+      </section>}
+      <SourcePanel version={version} index={index} selected={selected}/>
+    </div>
+  </>;
+}
+
+function DiffCell({item,kind,empty}: {item?: ScopeChange["before"];kind:string;empty:string}) {
+  return <div className={"diff-cell " + (item ? kind : "")}>{item ? <><strong>{item.title}</strong><p>{item.detail}</p>{item.status && <small>{labels[item.status]}</small>}</> : <small>{empty}</small>}</div>;
+}
+
+export function Compare({project,projects,from,to,backendOnline=false,onRange,onProject,onOpen,onRevision}:{
+  project:Project;
+  projects:Project[];
+  from:number;
+  to:number;
+  backendOnline?:boolean;
+  onRange:(from:number,to:number)=>void;
+  onProject:(project:Project)=>void;
+  onOpen:()=>void;
+  onRevision:()=>void;
+}) {
+  const canCompare = project.versions.length > 1;
+  const fromVer = project.versions[from];
+  const toVer = project.versions[to];
+  const isBackendCompare = Boolean(
+    canCompare && project.source === "backend" && backendOnline && fromVer?.versionId && toVer?.versionId,
+  );
+  const [remoteDiff,setRemoteDiff] = useState<ScopeChange[] | null>(null);
+  const [loading,setLoading] = useState(false);
+  const [compareError,setCompareError] = useState("");
+
+  useEffect(() => {
+    if (!isBackendCompare || !fromVer?.versionId || !toVer?.versionId) {
+      setRemoteDiff(null);
+      setCompareError("");
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setCompareError("");
+    api
+      .compareVersions(project.id, fromVer.versionId, toVer.versionId, true)
+      .then(res => {
+        if (!active) return;
+        setRemoteDiff(mapBackendComparison(res));
+      })
+      .catch(err => {
+        if (!active) return;
+        setCompareError(err instanceof Error ? err.message : "Could not compare versions.");
+        setRemoteDiff(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isBackendCompare, project.id, fromVer?.versionId, toVer?.versionId]);
+
+  const diff = canCompare
+    ? isBackendCompare
+      ? (remoteDiff ?? [])
+      : diffVersions(fromVer, toVer)
+    : [];
+  function choose(side:"from"|"to",value:number) {
+    if (side==="from") {
+      const prior = Math.min(value,project.versions.length-2);
+      onRange(prior,Math.max(to,prior+1));
+    } else {
+      const later = Math.max(1,value);
+      onRange(Math.min(from,later-1),later);
+    }
+  }
+  return <>
+    <div className="page-head"><div><h1 className="compare-title">Scope compare</h1><p>See what was added, changed or removed between requests.</p></div><Button icon="file" onClick={onOpen}>Open workspace</Button></div>
+    <div className="compare-controls">
+      <label>Project <select className="select" value={project.id} onChange={event=>{const selected=projects.find(item=>item.id===event.target.value);if(selected)onProject(selected);}}>{projects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {canCompare && <>
+        <label>From <select className="select" value={from} onChange={event=>choose("from",Number(event.target.value))}><VersionOptions project={project}/></select></label>
+        <label>To <select className="select" value={to} onChange={event=>choose("to",Number(event.target.value))}><VersionOptions project={project}/></select></label>
+      </>}
+    </div>
+    {canCompare ? <>
+      <div className="metrics diff-metrics" aria-label="Scope change totals">
+        <Metric value={diff.filter(row=>row.kind==="added").length} label="Added" icon="plus" tone="teal"/>
+        <Metric value={diff.filter(row=>row.kind==="changed").length} label="Modified" icon="compare" tone="amber"/>
+        <Metric value={diff.filter(row=>row.kind==="removed" || row.kind==="no_longer_mentioned").length} label="Removed / Omitted" icon="close" tone="lav"/>
+        {isBackendCompare && <Metric value={diff.filter(row=>row.kind==="needs_review").length} label="Needs review" icon="question" tone=""/>}
+      </div>
+      {compareError && <p className="panel form-error" role="alert">{compareError}</p>}
+      <section className="panel diff-panel" aria-label="Version differences">
+        <div className="diff-row diff-heading"><div className="diff-cell"><strong>v{from+1}</strong><small>Earlier request</small></div><div className="diff-cell"><strong>v{to+1}</strong><small>Later request</small></div></div>
+        {loading ? <p className="empty">Comparing versions with Gemini…</p> : diff.length ? diff.map(row=><div className="diff-row" key={row.id}><div className="diff-bar"><Badge status={row.kind}/>{(row.explanation || row.impactNote) && <small className="muted" style={{marginLeft:8}}>{row.explanation}{row.impactNote ? ` · Impact: ${row.impactNote}` : ""}</small>}</div>
+          <DiffCell item={row.before} kind={row.kind==="added"?"":row.kind} empty="Absent from earlier version"/>
+          <DiffCell item={row.after} kind={row.kind==="removed" || row.kind==="no_longer_mentioned"?"":row.kind} empty="Absent from later version"/>
+        </div>) : <p className="empty">No differences between these requests.</p>}
+      </section>
+    </> : <p className="panel empty">Add a second client request to compare versions. <button type="button" className="inline-link" onClick={onRevision}>Add revision</button></p>}
+  </>;
+}
+
+function Modal({title,subtitle,drawer=false,onClose,children}:{title:string;subtitle?:string;drawer?:boolean;onClose:()=>void;children:ReactNode}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const dialog = ref.current;
+    dialog?.showModal();
+    return ()=>{ if (dialog?.open) dialog.close(); };
+  },[]);
+  return <dialog ref={ref} className={"dialog " + (drawer?"drawer":"")} aria-labelledby="modal-title" onCancel={event=>{event.preventDefault();onClose();}}>
+    <div className="panel-head"><div><h2 id="modal-title">{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button type="button" className="close" onClick={onClose} aria-label={drawer?"Close transparency":"Close form"}>×</button></div>
+    {children}
+  </dialog>;
+}
+
+export function Audit({project,index,onClose}:{project:Project;index:number;onClose:()=>void}) {
+  const version = project.versions[index];
+  const counts = summary(version);
+  const linked = version.items.flatMap(item=>{const range=quoteRange(version,item);return range ? [{item,range}] : [];});
+  return <Modal title="Transparency" subtitle={`${project.name} · v${index+1}`} drawer onClose={onClose}>
+    <div className="panel-body">
+      <p className="muted">{version.engine==="local" ? "This draft uses a limited browser-local review." : version.engine==="remote" ? "This draft was analyzed by FastAPI + Gemini and verified deterministically." : "This sample uses hand-authored review data."} Quoted evidence is matched against the original request.</p>
+      <div className="audit"><strong>Review summary</strong><p>{counts.confirmed} confirmed · {counts.unclear} unclear · {counts.missing} missing{version.unverifiedQuotes ? ` · ${version.unverifiedQuotes} unverified` : ""}</p></div>
+      <div className="audit"><strong>Source links</strong><p>{linked.length} exact source {linked.length===1?"match":"matches"}. Character ranges are zero-based.</p></div>
+      {linked.map(({item,range})=><div className="audit" key={item.id}><strong>{item.title}</strong><p>“{item.quote}”</p><small>Characters {range.start}–{range.end} (end exclusive){item.multipleMatches ? " · Multiple matches in source" : ""}</small></div>)}
+      <div className="audit"><strong>Your edits</strong><p>{project.source === "backend" ? "Brief edits are persisted separately in the backend database without altering the original request." : "Brief edits are saved separately from the original wording in this browser."}</p></div>
+    </div>
+  </Modal>;
+}
+
+export function RequestForm({project,initialRequest="",backendOnline=false,onClose,onSubmit}:{
+  project?:Project;
+  initialRequest?:string;
+  backendOnline?:boolean;
+  onClose:()=>void;
+  onSubmit:(source:string,name:string)=>Promise<void>;
+}) {
+  const [pending,setPending] = useState(false);
+  const [error,setError] = useState("");
+  const cancelled = useRef(false);
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const raw = new FormData(event.currentTarget);
+    const request = String(raw.get("request") ?? "").trim();
+    const name = String(raw.get("name") ?? "").trim();
+    if (!request || (!project && !name)) {
+      setError(!request?"Paste a client request to continue.":"Enter a project name.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      if (!cancelled.current) await onSubmit(request,name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The request could not be reviewed. Try again.");
+      setPending(false);
+    }
+  }
+  function close() {
+    if (pending) return;
+    cancelled.current = true;
+    onClose();
+  }
+  return <Modal title={project?"Add a client revision":"New project"} subtitle={project?.name} onClose={close}>
+    <form onSubmit={submit}><div className="panel-body">
+      {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
+      <div className="field"><label htmlFor="request">Client request</label><textarea id="request" name="request" defaultValue={initialRequest} placeholder="Paste the client’s wording here…" required maxLength={10000}/></div>
+      <p className="form-note">{backendOnline && (!project || project.source === "backend") ? "Requests are analyzed by FastAPI + Gemini and saved to the database." : "Offline demo requests are reviewed locally and kept in this browser."}</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="actions"><button type="button" className="btn subtle" onClick={close} disabled={pending}>Cancel</button><button type="submit" className="btn primary" disabled={pending}>{pending?"Reviewing…":project?"Save revision":"Create project"}</button></div>
+    </div></form>
+  </Modal>;
+}
+
+export function SettingsView({
+  backendOnline,
+  onRecheckBackend,
+}: {
+  backendOnline: boolean | null;
+  onRecheckBackend: () => Promise<void>;
+}) {
+  const [diag, setDiag] = useState<BackendDiagnostics | null>(null);
+  const [diagError, setDiagError] = useState("");
+  const [loadingDiag, setLoadingDiag] = useState(false);
+  const [geminiResult, setGeminiResult] = useState<BackendGeminiTestResult | null>(null);
+  const [testingGemini, setTestingGemini] = useState(false);
+
+  async function refreshDiagnostics() {
+    setLoadingDiag(true);
+    setDiagError("");
+    try {
+      await onRecheckBackend();
+      const data = await api.getDiagnostics();
+      setDiag(data);
+    } catch (err) {
+      setDiag(null);
+      setDiagError(err instanceof Error ? err.message : "Could not reach FastAPI backend.");
+    } finally {
+      setLoadingDiag(false);
+    }
+  }
+
+  async function runGeminiTest() {
+    setTestingGemini(true);
+    setGeminiResult(null);
+    try {
+      const res = await api.testGemini();
+      setGeminiResult(res);
+    } catch (err) {
+      setGeminiResult({
+        ok: false,
+        model: diag?.gemini.model ?? "unknown",
+        latency_ms: 0,
+        error: err instanceof Error ? err.message : "Request to /api/diagnostics/gemini failed.",
+      });
+    } finally {
+      setTestingGemini(false);
+    }
+  }
+
+  useEffect(() => {
+    refreshDiagnostics();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Settings & API Diagnostics</h1>
+          <p>Check FastAPI, database, and Google Gemini connectivity.</p>
+        </div>
+        <div className="actions">
+          <Button icon="clock" onClick={refreshDiagnostics}>
+            {loadingDiag ? "Checking…" : "Refresh status"}
+          </Button>
+          <Button kind="primary" icon="audit" onClick={runGeminiTest}>
+            {testingGemini ? "Testing Gemini…" : "Test Gemini API"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="metrics" aria-label="API status overview">
+        <Metric
+          value={backendOnline ? 1 : 0}
+          label={backendOnline ? "FastAPI online" : "FastAPI offline"}
+          icon="check"
+          tone={backendOnline ? "teal" : ""}
+        />
+        <Metric
+          value={diag?.database.ok ? 1 : 0}
+          label={diag?.database.ok ? `DB (${diag.database.dialect})` : "DB unavailable"}
+          icon="file"
+          tone={diag?.database.ok ? "teal" : "amber"}
+        />
+        <Metric
+          value={diag?.gemini.configured ? 1 : 0}
+          label={diag?.gemini.configured ? "Gemini key set" : "Gemini key missing"}
+          icon="audit"
+          tone={diag?.gemini.configured ? "teal" : "lav"}
+        />
+      </div>
+
+      <div className="work-grid">
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Backend & Database</h2>
+              <p>Target API endpoint and persistence status.</p>
+            </div>
+          </div>
+          <div className="panel-body">
+            {diagError && <p className="form-error" role="alert">{diagError}</p>}
+            <div className="audit">
+              <strong>API Base URL</strong>
+              <p>{API_BASE_URL}</p>
+              <small>Set NEXT_PUBLIC_API_URL in frontend/.env.local or Vercel env vars.</small>
+            </div>
+            <div className="audit">
+              <strong>FastAPI /health</strong>
+              <p>{backendOnline ? "Connected (status: ok)" : "Unreachable — start uvicorn app.main:app --reload"}</p>
+            </div>
+            <div className="audit">
+              <strong>Database</strong>
+              <p>
+                {diag
+                  ? diag.database.ok
+                    ? `Connected (${diag.database.dialect})`
+                    : `Error: ${diag.database.error ?? "unknown"}`
+                  : "Not checked"}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Gemini AI Provider</h2>
+              <p>Live model configuration and connectivity test.</p>
+            </div>
+          </div>
+          <div className="panel-body">
+            <div className="audit">
+              <strong>API Key</strong>
+              <p>{diag ? (diag.gemini.configured ? `Configured (${diag.gemini.masked_key})` : "Missing in backend/.env") : "Unknown"}</p>
+            </div>
+            <div className="audit">
+              <strong>Primary Model</strong>
+              <p>{diag?.gemini.model ?? "Unknown"}</p>
+              {diag?.gemini.fallback_models?.length ? (
+                <small>Fallbacks: {diag.gemini.fallback_models.join(", ")}</small>
+              ) : null}
+            </div>
+            {geminiResult && (
+              <div className="audit">
+                <strong>Live Gemini Test</strong>
+                <p>
+                  {geminiResult.ok
+                    ? `Success — ${geminiResult.model} responded "${geminiResult.reply}" in ${geminiResult.latency_ms}ms`
+                    : `Failed (${geminiResult.latency_ms}ms): ${geminiResult.error}`}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

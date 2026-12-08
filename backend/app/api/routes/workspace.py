@@ -1,6 +1,10 @@
+import os
+import time
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.ai.provider import LLMProviderError
+from app.ai.provider import GeminiProvider, LLMProviderError
 from app.db.database import get_db
 from app.models.entities import Analysis, Brief, Project, RequestVersion
 from app.schemas.analysis import (
@@ -273,3 +277,73 @@ def update_brief(brief_id: str, payload: BriefUpdateIn, db: Session = Depends(ge
         content=brief.content,
         updated_at=brief.updated_at,
     )
+
+
+class _GeminiPing(BaseModel):
+    ok: bool
+    reply: str
+
+
+@router.get("/diagnostics")
+def get_diagnostics(db: Session = Depends(get_db)):
+    db_ok = False
+    db_error = None
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception as exc:
+        db_error = str(exc)
+
+    api_key = os.getenv("GEMINI_API_KEY", "")
+    key_configured = bool(
+        api_key and api_key not in ("paste_your_actual_key_here", "your_gemini_api_key_here", "your_actual_gemini_api_key")
+    )
+    masked_key = f"{api_key[:5]}...{api_key[-4:]}" if key_configured and len(api_key) > 10 else ("configured" if key_configured else "missing")
+    model = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    fallback_models = [
+        m.strip()
+        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.8-flash,gemini-3.5-flash,gemini-3.5-flash-lite").split(",")
+        if m.strip()
+    ]
+
+    return {
+        "backend": "ok",
+        "database": {
+            "ok": db_ok,
+            "dialect": db.bind.dialect.name if db.bind else "unknown",
+            "error": db_error,
+        },
+        "gemini": {
+            "configured": key_configured,
+            "masked_key": masked_key,
+            "model": model,
+            "fallback_models": fallback_models,
+        },
+    }
+
+
+@router.post("/diagnostics/gemini")
+def test_gemini_connection():
+    started = time.perf_counter()
+    try:
+        provider = GeminiProvider()
+        result = provider._generate_structured(
+            system_instruction="You are a health check responder. Return ok=true and reply='pong'.",
+            user_content="ping",
+            schema_cls=_GeminiPing,
+        )
+        latency_ms = round((time.perf_counter() - started) * 1000)
+        return {
+            "ok": True,
+            "model": provider.last_used_model,
+            "latency_ms": latency_ms,
+            "reply": result.reply,
+        }
+    except Exception as exc:
+        latency_ms = round((time.perf_counter() - started) * 1000)
+        return {
+            "ok": False,
+            "model": os.getenv("GEMINI_MODEL", "gemini-4-hydrogen"),
+            "latency_ms": latency_ms,
+            "error": str(exc),
+        }

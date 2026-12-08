@@ -25,6 +25,7 @@ IMPACT_PROMPT_PATH = PROMPTS_DIR / "assess_impact.txt"
 
 TRANSIENT_MARKERS = (
     "503",
+    "504",
     "429",
     "UNAVAILABLE",
     "RESOURCE_EXHAUSTED",
@@ -55,7 +56,7 @@ class GeminiProvider:
         )
         self.fallback_models = [m.strip() for m in fallback_raw.split(",") if m.strip() and m.strip() != self.model_name]
         self.last_used_model = self.model_name
-        timeout_ms = int(os.getenv("GEMINI_TIMEOUT_MS", "25000"))
+        timeout_ms = int(os.getenv("GEMINI_TIMEOUT_MS", "60000"))
         self.client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=timeout_ms),
@@ -97,8 +98,9 @@ class GeminiProvider:
                     last_exc = exc
                     err_upper = str(exc).upper()
                     is_transient = any(marker in err_upper for marker in TRANSIENT_MARKERS)
+                    is_timeout = any(marker in err_upper for marker in ("504", "DEADLINE_EXCEEDED", "TIMEOUT", "TIMED OUT", "READTIMEOUT"))
                     is_unavailable_model = any(marker in err_upper for marker in FALLBACK_MARKERS)
-                    if is_transient and attempt + 1 < max_attempts:
+                    if is_transient and not is_timeout and attempt + 1 < max_attempts:
                         time.sleep(1.5 * (attempt + 1))
                         continue
                     if is_transient or is_unavailable_model:
