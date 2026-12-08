@@ -4,4 +4,5 @@ pydantic
 sqlalchemy
 google-genai
 python-dotenv
+psycopg[binary]
 psycopg2-binary
