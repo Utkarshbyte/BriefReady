@@ -2,10 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.comparisons import router as comparisons_router
 from app.api.routes.workspace import router as workspace_router
-from app.db.database import Base, engine
+from app.db.database import init_db
 from app.models import entities  # noqa: F401 — ensures tables register before create_all
 
-Base.metadata.create_all(bind=engine)
+db_init_error = init_db()
 
 app = FastAPI(
     title="BriefReady API",
@@ -27,4 +27,4 @@ app.include_router(comparisons_router)
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    return {"status": "ok", "db_init_error": db_init_error}
