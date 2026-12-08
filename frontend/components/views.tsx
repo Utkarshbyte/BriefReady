@@ -636,8 +636,8 @@ export function SettingsView({
             {diagError && <p className="form-error" role="alert">{diagError}</p>}
             <div className="audit">
               <strong>API Base URL</strong>
-              <p>{API_BASE_URL}</p>
-              <small>Set NEXT_PUBLIC_API_URL in frontend/.env.local or Vercel env vars.</small>
+              <p>{API_BASE_URL || "Same-origin (/api)"}</p>
+              <small>Uses same-origin /api on Vercel, or http://127.0.0.1:8000 locally.</small>
             </div>
             <div className="audit">
               <strong>FastAPI /health</strong>
