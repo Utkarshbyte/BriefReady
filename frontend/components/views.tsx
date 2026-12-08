@@ -51,12 +51,15 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
   const [query,setQuery] = useState("");
   const [request,setRequest] = useState("");
   const [statusFilter,setStatusFilter] = useState<"all" | "review" | "ready">("all");
+  const [pinnedOnly,setPinnedOnly] = useState(false);
+  const [layoutMode,setLayoutMode] = useState<"grid" | "list">("grid");
   const search = useRef<HTMLInputElement>(null);
   const intake = useRef<HTMLTextAreaElement>(null);
   const projectsSection = useRef<HTMLElement>(null);
   const matching = projects.filter(project => {
     const matchesQuery = (project.name + " " + project.client).toLowerCase().includes(query.trim().toLowerCase());
     if (!matchesQuery) return false;
+    if (pinnedOnly && !project.pinned) return false;
     if (statusFilter === "all") return true;
     return projectStatus(project.versions.at(-1)!) === statusFilter;
   });
@@ -64,7 +67,7 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
     setStatusFilter(current => (current === next && next !== "all" ? "all" : next));
     projectsSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  const pinned = projects.filter(project => project.pinned);
+  const pinnedCount = projects.filter(project => project.pinned).length;
   const shortcuts = [
     {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample(sample)},
     {label:"Sample questions", icon:"question", tone:"teal", action:onQuestions},
@@ -110,49 +113,93 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
         <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
       </button>)}</div>
     </section>
-    <div className="projects-layout">
-      <section ref={projectsSection} aria-labelledby="projects-title">
-        <div className="section-head ruled-heading">
-          <div className="projects-heading-group">
-            <h2 id="projects-title">Projects</h2>
-            {statusFilter !== "all" && (
-              <button type="button" className="filter" onClick={()=>setStatusFilter("all")}>
-                {statusFilter === "review" ? "Need review" : "Ready"} ×
-              </button>
-            )}
-          </div>
+    <section ref={projectsSection} className="projects-full" aria-labelledby="projects-title">
+      <div className="section-head ruled-heading">
+        <div className="projects-heading-group">
+          <h2 id="projects-title">Projects</h2>
+          {statusFilter !== "all" && (
+            <button type="button" className="filter" onClick={()=>setStatusFilter("all")}>
+              {statusFilter === "review" ? "Need review" : "Ready"} ×
+            </button>
+          )}
+        </div>
+        <div className="projects-toolbar">
+          <button
+            type="button"
+            className={"filter" + (pinnedOnly ? " active" : "")}
+            aria-pressed={pinnedOnly}
+            onClick={()=>setPinnedOnly(v=>!v)}
+          >
+            <Icon name={pinnedOnly ? "pinned" : "star"}/> Pinned{pinnedCount ? ` (${pinnedCount})` : ""}
+          </button>
+          <button
+            type="button"
+            className="filter"
+            aria-label={`Switch to ${layoutMode === "grid" ? "list" : "card"} view`}
+            onClick={()=>setLayoutMode(m => m === "grid" ? "list" : "grid")}
+          >
+            <Icon name="dashboard"/> {layoutMode === "grid" ? "Cards" : "List"}
+          </button>
           <div className="search-wrap"><input className="search" type="search" aria-label="Search projects" placeholder="Search projects" ref={search} value={query} onChange={event=>setQuery(event.target.value)}/><kbd aria-hidden="true">/</kbd></div>
         </div>
-        <div className="panel project-list">
-          <div className="list-head" aria-hidden="true"><span>Project</span><span>Status</span><span>Version</span><span>Activity</span><span /></div>
-          {matching.length ? matching.map(project=><div key={project.id} className="project-entry">
-            <button type="button" className="project-row" onClick={()=>onOpen(project)}>
-              <span className="project-name"><ProjectTile project={project}/><span><strong>{project.name}</strong><small>{project.client}</small></span></span>
-              <Badge status={projectStatus(project.versions.at(-1)!)}/>
-              <small className="project-version">v{project.versions.length}</small>
-              <small className="project-updated">{project.updated}</small>
-            </button>
-            <div className="project-actions">
-              <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
-                <Icon name={project.pinned?"pinned":"star"}/>
+      </div>
+
+      {matching.length ? (
+        layoutMode === "grid" ? (
+          <div className="project-grid">
+            {matching.map(project => {
+              const latest = project.versions.at(-1)!;
+              return (
+                <article key={project.id} className={"project-card tone-" + project.tone}>
+                  <div className="project-card-glow" aria-hidden="true" />
+                  <div className="project-card-top">
+                    <div className="project-card-badges">
+                      <Badge status="version">v{project.versions.length}</Badge>
+                      <Badge status={projectStatus(latest)} />
+                    </div>
+                    <div className="project-actions">
+                      <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
+                        <Icon name={project.pinned?"pinned":"star"}/>
+                      </button>
+                      <button type="button" className="delete-button" aria-label={`Delete ${project.name}`} onClick={()=>onDelete(project)}>
+                        <Icon name="close"/>
+                      </button>
+                    </div>
+                  </div>
+                  <button type="button" className="project-card-body" onClick={()=>onOpen(project)}>
+                    <strong>{project.name}</strong>
+                    <p>{project.client}</p>
+                    <small>{project.updated}</small>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="panel project-list">
+            <div className="list-head" aria-hidden="true"><span>Project</span><span>Status</span><span>Version</span><span>Activity</span><span /></div>
+            {matching.map(project=><div key={project.id} className="project-entry">
+              <button type="button" className="project-row" onClick={()=>onOpen(project)}>
+                <span className="project-name"><ProjectTile project={project}/><span><strong>{project.name}</strong><small>{project.client}</small></span></span>
+                <Badge status={projectStatus(project.versions.at(-1)!)}/>
+                <small className="project-version">v{project.versions.length}</small>
+                <small className="project-updated">{project.updated}</small>
               </button>
-              <button type="button" className="delete-button" aria-label={`Delete ${project.name}`} onClick={()=>onDelete(project)}>
-                <Icon name="close"/>
-              </button>
-            </div>
-          </div>) : <p className="empty">No projects match “{query.trim()}”.</p>}
-        </div>
-      </section>
-      <section aria-labelledby="pinned-title">
-        <div className="section-head ruled-heading"><h2 id="pinned-title">Pinned projects</h2></div>
-        {pinned.length ? <div className="panel pinned-list">{pinned.map(project=><button type="button" className="pinned-project" key={project.id} onClick={()=>onOpen(project)}>
-          <span className="project-name"><ProjectTile project={project}/><span><strong>{project.name}</strong><small>{project.client}</small></span></span><Icon name="next"/>
-        </button>)}</div> : <div className="panel pinned-empty">
-          <span className="tile amber"><Icon name="star"/></span>
-          <h3>No pinned projects yet</h3><p>Star a project to keep it here.</p>
-        </div>}
-      </section>
-    </div>
+              <div className="project-actions">
+                <button type="button" className="pin-button" aria-label={`Pin ${project.name}`} aria-pressed={Boolean(project.pinned)} onClick={()=>onPin(project)}>
+                  <Icon name={project.pinned?"pinned":"star"}/>
+                </button>
+                <button type="button" className="delete-button" aria-label={`Delete ${project.name}`} onClick={()=>onDelete(project)}>
+                  <Icon name="close"/>
+                </button>
+              </div>
+            </div>)}
+          </div>
+        )
+      ) : (
+        <div className="panel"><p className="empty">{pinnedOnly ? "No pinned projects match your filter." : `No projects match “${query.trim()}”.`}</p></div>
+      )}
+    </section>
   </>;
 }
 

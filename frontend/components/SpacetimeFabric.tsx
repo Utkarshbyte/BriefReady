@@ -46,7 +46,7 @@ export function SpacetimeFabric({ active }: { active: boolean }) {
       lastScan = now;
       cachedElements = Array.from(
         document.querySelectorAll<HTMLElement>(
-          ".tile, .nav.active, .tab.active, .metric, .shortcut, .brand-mark, .btn.primary",
+          ".tile, .nav.active, .tab.active, .metric, .shortcut, .project-card, .brand-mark, .btn.primary",
         ),
       );
     }
@@ -55,7 +55,7 @@ export function SpacetimeFabric({ active }: { active: boolean }) {
       pointer.x = e.clientX;
       pointer.y = e.clientY;
       hoveredEl = document.elementFromPoint(e.clientX, e.clientY)?.closest(
-        ".tile, .nav, .tab, .metric, .shortcut, .brand-mark, .btn",
+        ".tile, .nav, .tab, .metric, .shortcut, .project-card, .brand-mark, .btn",
       ) ?? null;
     }
 

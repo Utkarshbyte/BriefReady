@@ -1103,3 +1103,127 @@
 .shortcut-grid.two-cols {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+
+.projects-full {
+  margin-top: 4px;
+}
+
+.projects-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.projects-toolbar .filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.project-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  backdrop-filter: blur(14px);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.project-card:hover {
+  transform: translateY(2px);
+  border-color: var(--selected-border);
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.75);
+}
+
+.project-card-glow {
+  height: 4px;
+  width: 100%;
+  background: linear-gradient(90deg, var(--hero-accent), transparent 85%);
+  opacity: 0.75;
+}
+
+.project-card.tone-green .project-card-glow {
+  background: linear-gradient(90deg, var(--green), transparent 85%);
+}
+
+.project-card.tone-amber .project-card-glow {
+  background: linear-gradient(90deg, var(--amber), transparent 85%);
+}
+
+.project-card.tone-lav .project-card-glow {
+  background: linear-gradient(90deg, var(--lav), transparent 85%);
+}
+
+.project-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 8px 4px 14px;
+}
+
+.project-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.project-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 5px;
+  padding: 8px 14px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+  flex: 1;
+}
+
+.project-card-body strong {
+  font-size: 16px;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.project-card-body p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.project-card-body small {
+  margin-top: auto;
+  padding-top: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--quiet);
+}
+
+@media (max-width: 1020px) {
+  .project-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+}
