@@ -59,7 +59,7 @@ You can deploy **both** `backend/` and `frontend/` on Vercel:
    - Set **Root Directory** to `backend` (uses `backend/vercel.json`).
    - Add Environment Variables:
      - `GEMINI_API_KEY` = your Gemini API key
-     - `GEMINI_MODEL` = `gemini-3.5-flash`
+     - `GEMINI_MODEL` = `gemini-3.1-flash-lite`
      - `DATABASE_URL` = your Supabase / PostgreSQL connection string (`postgresql://...`). *(If omitted, it falls back to ephemeral `/tmp/briefready.db` on Vercel.)*
 2. **Frontend Project on Vercel (`frontend/`):**
    - Set **Root Directory** to `frontend`.

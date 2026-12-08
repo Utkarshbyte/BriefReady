@@ -234,7 +234,7 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
       <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button></div>
     </div>
-    {analyzingSample && <BriefForgeLoader expectedSeconds={30} label={`Analyzing ${project.name} with Gemini…`} />}
+    {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
       {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
       <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
@@ -378,7 +378,7 @@ export function Compare({project,projects,from,to,backendOnline=false,onRange,on
         </div>
         <div className="panel-body">
           {loading ? (
-            <BriefForgeLoader expectedSeconds={20} label="Comparing versions…" />
+            <BriefForgeLoader expectedSeconds={6} label="Comparing versions…" />
           ) : diff.length ? (
             <div className="diff-cards">
               {diff.map(row => (
@@ -481,7 +481,7 @@ export function RequestForm({project,initialRequest="",backendOnline=false,onClo
       {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
       <div className="field"><label htmlFor="request">Client request</label><textarea id="request" name="request" defaultValue={initialRequest} placeholder="Paste the client’s wording here…" required maxLength={10000}/></div>
       <p className="form-note">{backendOnline && (!project || project.source === "backend") ? "Requests are analyzed by FastAPI + Gemini and saved to the database." : "Offline demo requests are reviewed locally and kept in this browser."}</p>
-      {pending && <BriefForgeLoader expectedSeconds={30} label="Analyzing with Gemini…" />}
+      {pending && <BriefForgeLoader expectedSeconds={5} label="Analyzing with Gemini…" />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="actions"><button type="button" className="btn subtle" onClick={close} disabled={pending}>Cancel</button><button type="submit" className="btn primary" disabled={pending}>{pending?"Analyzing…":project?"Save revision":"Create project"}</button></div>
     </div></form>
