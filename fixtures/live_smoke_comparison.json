@@ -1,0 +1,136 @@
+{
+  "comparison_id": "cmp_521a6cda6a",
+  "project_id": "proj_a683597bbb",
+  "old_version_id": "ver_6c90409c8e",
+  "new_version_id": "ver_84cfce08ef",
+  "created_at": "2026-12-08T15:44:47.518775",
+  "summary": {
+    "added": 4,
+    "modified": 1,
+    "unchanged": 1,
+    "no_longer_mentioned": 4,
+    "needs_review": 0
+  },
+  "changes": [
+    {
+      "id": "chg_d603ea2e9f",
+      "type": "added",
+      "title": "Google SSO integration",
+      "category": "feature",
+      "old_requirement_id": null,
+      "new_requirement_id": "REQ-002",
+      "old_evidence": null,
+      "new_evidence": "add Google SSO login",
+      "explanation": "Present in the revised request with no matching requirement in the earlier version.",
+      "impact_note": "Adding Google SSO requires setting up OAuth authentication flows, managing third-party provider credentials, and updating user account data structures."
+    },
+    {
+      "id": "chg_5f44fe981b",
+      "type": "added",
+      "title": "Admin dashboard CSV export",
+      "category": "feature",
+      "old_requirement_id": null,
+      "new_requirement_id": "REQ-003",
+      "old_evidence": null,
+      "new_evidence": "CSV export",
+      "explanation": "Present in the revised request with no matching requirement in the earlier version.",
+      "impact_note": "Implementing CSV export functionality requires backend data serialization logic, data access permission checks, and performance testing for large datasets."
+    },
+    {
+      "id": "chg_caabd54f8a",
+      "type": "added",
+      "title": "Role-based permissions",
+      "category": "feature",
+      "old_requirement_id": null,
+      "new_requirement_id": "REQ-004",
+      "old_evidence": null,
+      "new_evidence": "role-based permissions",
+      "explanation": "Present in the revised request with no matching requirement in the earlier version.",
+      "impact_note": "Introducing role-based permissions necessitates defining access control matrices, updating API security guards, and expanding user management UI controls."
+    },
+    {
+      "id": "chg_e4d817362c",
+      "type": "added",
+      "title": "Project budget",
+      "category": "constraint",
+      "old_requirement_id": null,
+      "new_requirement_id": "REQ-006",
+      "old_evidence": null,
+      "new_evidence": null,
+      "explanation": "Present in the revised request with no matching requirement in the earlier version.",
+      "impact_note": "Defining a project budget requires establishing strict feature prioritization and reviewing technical architecture choices to avoid cost overruns."
+    },
+    {
+      "id": "chg_c3bc98634e",
+      "type": "modified",
+      "title": "Target launch date",
+      "category": "deadline",
+      "old_requirement_id": "REQ-005",
+      "new_requirement_id": "REQ-005",
+      "old_evidence": "We will decide on the launch deadline next week.",
+      "new_evidence": "Target launch date is May 15.",
+      "explanation": "Material change detected (unclear -> confirmed) for 'Target launch date'.",
+      "impact_note": "Setting a target launch date requires baseline schedule alignment, milestone tracking, and assessing overall delivery feasibility against the full feature set."
+    },
+    {
+      "id": "chg_0413a344e8",
+      "type": "no_longer_mentioned",
+      "title": "Admin Dashboard",
+      "category": "feature",
+      "old_requirement_id": "REQ-002",
+      "new_requirement_id": null,
+      "old_evidence": "clean admin dashboard",
+      "new_evidence": null,
+      "explanation": "Absent from the revised request; confirm with client rather than assuming cancellation.",
+      "impact_note": null
+    },
+    {
+      "id": "chg_9401537821",
+      "type": "no_longer_mentioned",
+      "title": "Dashboard Loading Performance",
+      "category": "constraint",
+      "old_requirement_id": "REQ-003",
+      "new_requirement_id": null,
+      "old_evidence": "dashboard loads super fast",
+      "new_evidence": null,
+      "explanation": "Absent from the revised request; confirm with client rather than assuming cancellation.",
+      "impact_note": null
+    },
+    {
+      "id": "chg_b625037fef",
+      "type": "no_longer_mentioned",
+      "title": "Mobile Compatibility",
+      "category": "constraint",
+      "old_requirement_id": "REQ-004",
+      "new_requirement_id": null,
+      "old_evidence": "works on mobile",
+      "new_evidence": null,
+      "explanation": "Absent from the revised request; confirm with client rather than assuming cancellation.",
+      "impact_note": null
+    },
+    {
+      "id": "chg_87110f04ae",
+      "type": "no_longer_mentioned",
+      "title": "Hosting and Deployment Platform",
+      "category": "constraint",
+      "old_requirement_id": "REQ-006",
+      "new_requirement_id": null,
+      "old_evidence": null,
+      "new_evidence": null,
+      "explanation": "Absent from the revised request; confirm with client rather than assuming cancellation.",
+      "impact_note": null
+    },
+    {
+      "id": "chg_683d4cff6a",
+      "type": "unchanged",
+      "title": "Email and password authentication",
+      "category": "feature",
+      "old_requirement_id": "REQ-001",
+      "new_requirement_id": "REQ-001",
+      "old_evidence": "customer portal with email and password login",
+      "new_evidence": "keep email and password login",
+      "explanation": "Both describe the same core email and password login authentication requirement, with Version 2 explicitly stating to keep email and password login.",
+      "impact_note": null
+    }
+  ]
+}

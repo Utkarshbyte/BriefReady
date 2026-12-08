@@ -1,0 +1,141 @@
+{
+  "analysis_id": "anl_da31054166",
+  "project_id": "proj_a683597bbb",
+  "version_id": "ver_6c90409c8e",
+  "status": "completed",
+  "project_name": "Customer Portal",
+  "summary": {
+    "confirmed": 2,
+    "unclear": 3,
+    "missing": 1,
+    "unverified_quotes": 0
+  },
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "title": "Customer Portal with Authentication",
+      "category": "feature",
+      "status": "confirmed",
+      "source_quote": "customer portal with email and password login",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "customer portal with email and password login",
+          "start": 20,
+          "end": 65,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "REQ-002",
+      "title": "Admin Dashboard",
+      "category": "feature",
+      "status": "unclear",
+      "source_quote": "clean admin dashboard",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "clean admin dashboard",
+          "start": 73,
+          "end": 94,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": "The requirement for a 'clean' admin dashboard is subjective and does not define the functional scope or design specifications."
+    },
+    {
+      "id": "REQ-003",
+      "title": "Dashboard Loading Performance",
+      "category": "constraint",
+      "status": "unclear",
+      "source_quote": "dashboard loads super fast",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "dashboard loads super fast",
+          "start": 110,
+          "end": 136,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": "The term 'super fast' is vague and does not provide measurable performance benchmarks or page load time limits."
+    },
+    {
+      "id": "REQ-004",
+      "title": "Mobile Compatibility",
+      "category": "constraint",
+      "status": "confirmed",
+      "source_quote": "works on mobile",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "works on mobile",
+          "start": 141,
+          "end": 156,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "REQ-005",
+      "title": "Launch Target Date",
+      "category": "deadline",
+      "status": "unclear",
+      "source_quote": "We will decide on the launch deadline next week.",
+      "evidence_verified": true,
+      "evidence_spans": [
+        {
+          "quote": "We will decide on the launch deadline next week.",
+          "start": 158,
+          "end": 206,
+          "verified": true,
+          "multiple_matches": false
+        }
+      ],
+      "reason": "The project launch deadline has not yet been established."
+    },
+    {
+      "id": "REQ-006",
+      "title": "Hosting and Deployment Platform",
+      "category": "constraint",
+      "status": "missing",
+      "source_quote": null,
+      "evidence_verified": false,
+      "evidence_spans": [],
+      "reason": "No hosting provider or deployment environment details were provided."
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q-001",
+      "requirement_id": "REQ-002",
+      "question": "Could you clarify what features, management tools, and metrics should be included in the admin dashboard?",
+      "priority": "high"
+    },
+    {
+      "id": "Q-002",
+      "requirement_id": "REQ-003",
+      "question": "What is your target maximum page load time or performance standard for the admin dashboard?",
+      "priority": "medium"
+    },
+    {
+      "id": "Q-003",
+      "requirement_id": "REQ-005",
+      "question": "What target launch date range do you have in mind once the decision is finalized next week?",
+      "priority": "high"
+    },
+    {
+      "id": "Q-004",
+      "requirement_id": "REQ-006",
+      "question": "Do you have a preferred cloud platform or hosting environment (e.g., AWS, Vercel, GCP) for deploying the application?",
+      "priority": "medium"
+    }
+  ]
+}
