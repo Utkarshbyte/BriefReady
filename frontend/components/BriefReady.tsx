@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { samples } from "../lib/samples";
 import {
   addAndAnalyzeBackendRevision,
+  analyzeSampleProjectWithGemini,
   createAndAnalyzeBackendProject,
   hydrateBackendProjects,
   readProjects,
@@ -266,6 +267,21 @@ export function BriefReady() {
     setBackendOnline(healthy);
   }
 
+  async function handleAnalyzeSample(target: Project) {
+    if (!backendOnline) {
+      announce("Start FastAPI backend to analyze with Gemini.");
+      return;
+    }
+    try {
+      const analyzed = await analyzeSampleProjectWithGemini(target);
+      const updated = [analyzed, ...projects.filter(item => item.id !== analyzed.id)];
+      commit(updated, `Analyzed "${analyzed.name}" with Gemini.`);
+      navigate("workspace", analyzed, analyzed.versions.length - 1);
+    } catch (err) {
+      announce(err instanceof Error ? err.message : "Could not analyze sample with Gemini.");
+    }
+  }
+
   async function handleDeleteProject(target: Project) {
     if (!window.confirm(`Delete "${target.name}"?`)) return;
     if (target.source === "backend" && backendOnline) {
@@ -391,6 +407,7 @@ export function BriefReady() {
                 onCompare={compare}
                 onAudit={() => setDialog("audit")}
                 onDelete={() => handleDeleteProject(project)}
+                onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
                 onSaveBrief={handleSaveBrief}
                 onRegenerateQuestions={project.source === "backend" && backendOnline ? handleRegenerateQuestions : undefined}
                 onToggle={toggle}

@@ -1,57 +1,85 @@
-import type { Project } from "./review";
+import type { Project, Requirement, Version } from "./review";
 
-export const samples: Project[] = ([
-  {
-    id:"northstar", name:"Northstar Studio", client:"Website redesign", tone:"green",
-    versions:[
-      {
-        source:"Hi! We’d like a modern website for Northstar Studio with a Home page, a Work page, and a Contact page. Please add a contact form. We’ll provide the photography. We’d ideally launch by the end of the month.",
-        items:[
-          {id:"pages",title:"Core pages",detail:"Home, Work and Contact pages.",status:"confirmed",quote:"a Home page, a Work page, and a Contact page"},
-          {id:"form",title:"Contact form",detail:"Add a contact form.",status:"confirmed",quote:"Please add a contact form"},
-          {id:"photos",title:"Photography ownership",deliverable:false,detail:"Northstar Studio will supply photography.",status:"confirmed",quote:"We’ll provide the photography"},
-          {id:"style",title:"Visual direction",detail:"“Modern” could describe several visual styles.",status:"unclear",quote:"a modern website",question:"Could you share two or three websites that capture the visual style you want?"},
-          {id:"launch",title:"Launch date",deliverable:false,detail:"The launch is expressed as a preference. Confirm the exact date.",status:"unclear",quote:"We’d ideally launch by the end of the month",question:"What exact date should we plan to launch, and is that deadline fixed?"},
-          {id:"copy",title:"Website copy",detail:"Who writes and approves the copy?",status:"missing",question:"Who will write and approve the final website copy?"}
-        ]
-      },
-      {
-        source:"Quick update for Northstar Studio! Please build a Home page, a Work page, an About page, and a Contact page. We’ll use a booking link in place of the contact form. Please also add a newsletter signup. We’ll provide the photography. Launch on 28 January 2027. We’d still like it to feel modern.",
-        items:[
-          {id:"pages",title:"Core pages",detail:"Home, Work, About and Contact pages.",status:"confirmed",quote:"a Home page, a Work page, an About page, and a Contact page"},
-          {id:"booking",title:"Booking link",detail:"Use a booking link in place of the contact form.",status:"confirmed",quote:"We’ll use a booking link in place of the contact form"},
-          {id:"newsletter",title:"Newsletter signup",detail:"Include a newsletter signup.",status:"confirmed",quote:"Please also add a newsletter signup"},
-          {id:"photos",title:"Photography ownership",deliverable:false,detail:"Northstar Studio will supply photography.",status:"confirmed",quote:"We’ll provide the photography"},
-          {id:"style",title:"Visual direction",detail:"“Modern” could describe several visual styles.",status:"unclear",quote:"feel modern",question:"Could you share two or three websites that capture the visual style you want?"},
-          {id:"launch",title:"Launch date",deliverable:false,detail:"Launch on 28 January 2027.",status:"confirmed",quote:"Launch on 28 January 2027"},
-          {id:"copy",title:"Website copy",detail:"Who writes and approves the copy?",status:"missing",question:"Who will write and approve the final website copy?"}
-        ]
-      }
-    ]
-  },
-  {
-    id:"morrow",name:"Morrow Coffee",client:"Online menu",tone:"amber",
-    versions:[{
-      source:"We need an online menu with sections for coffee, teas and pastries. We'll send the menu copy and prices. Please include our opening hours and address.",
-      items:[
-        {id:"menu",title:"Online menu",detail:"Show coffee, teas and pastries in separate sections.",status:"confirmed",quote:"an online menu with sections for coffee, teas and pastries"},
-        {id:"content",title:"Menu content",deliverable:false,detail:"Morrow Coffee will provide the copy and prices.",status:"confirmed",quote:"We'll send the menu copy and prices"},
-        {id:"location",title:"Store information",detail:"Include the opening hours and address.",status:"confirmed",quote:"include our opening hours and address"},
-        {id:"date",title:"Launch date",deliverable:false,detail:"A launch date still needs to be agreed.",status:"missing",question:"When should the online menu go live?"}
-      ]
-    }]
-  },
-  {
-    id:"forma",name:"Forma Collective",client:"Portfolio landing page",tone:"lav",
-    versions:[{
-      source:"Please create a single portfolio landing page with a short introduction and three case studies. We'll supply all final copy, images and brand guidelines. Publish by 18 February 2027. We'll sign off once the three case studies and introduction are live.",
-      items:[
-        {id:"scope",title:"Portfolio landing page",detail:"One landing page with an introduction and three case studies.",status:"confirmed",quote:"a single portfolio landing page with a short introduction and three case studies"},
-        {id:"copy",title:"Content ownership",deliverable:false,detail:"Forma will supply final copy, images and guidelines.",status:"confirmed",quote:"We'll supply all final copy, images and brand guidelines"},
-        {id:"date",title:"Launch date",deliverable:false,detail:"Publish by 18 February 2027.",status:"confirmed",quote:"Publish by 18 February 2027"},
-        {id:"signoff",title:"Acceptance criteria",deliverable:false,detail:"The client signs off when all three case studies and the introduction are live.",status:"confirmed",quote:"We'll sign off once the three case studies and introduction are live"}
-      ]
-    }]
+function parseLocalDraft(source: string): Version {
+  const lines = source
+    .split(/(?<=[.!?])\s+|\r?\n+/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  const items: Requirement[] = [];
+  const vague = /\b(modern|clean|minimal|fast|super fast|asap|quickly|ideally|soon|maybe|not sure|someone|something like|looks great|whenever)\b/i;
+  const explicit = /^(?:please (?:add|create|build|include|provide|swap)|we(?:'ll|’ll| will) (?:send|provide|supply|use)|(?:launch|publish) (?:on|by)|need a)\s/i;
+
+  for (const [index, line] of lines.entries()) {
+    const match = line.match(vague);
+    if (match) {
+      items.push({
+        id: `local-unclear-${index}`,
+        title: `Clarify “${match[0]}”`,
+        detail: "Offline draft flagged ambiguous wording — run Gemini for full extraction.",
+        status: "unclear",
+        quote: line,
+      });
+    } else if (explicit.test(line)) {
+      items.push({
+        id: `local-req-${index}`,
+        title: line.length > 48 ? line.slice(0, 45) + "…" : line,
+        detail: line,
+        status: "confirmed",
+        quote: line,
+        deliverable: true,
+      });
+    }
   }
-] satisfies Omit<Project, "isDemo" | "updated">[]).map(project => ({...project,isDemo:true,updated:"Sample project"}));
 
+  if (!items.some(item => item.status === "confirmed")) {
+    items.push({
+      id: "local-scope",
+      title: "Run Gemini to extract full scope",
+      detail: "Click 'Analyze with Gemini' to extract requirements and questions.",
+      status: "missing",
+    });
+  }
+
+  return { source, items, engine: "local" };
+}
+
+const rawSamples = [
+  {
+    id: "northstar",
+    name: "Northstar Studio",
+    client: "Messy redesign brief · 2 versions",
+    tone: "green",
+    sources: [
+      "Hey! Quick brain dump for Northstar Studio — we need a super modern, clean website (kind of like Stripe meets Apple). Definitely need a Home page, a Work page, and a Contact page. Please add a contact form too. We'll provide the photography, though someone on our side might write copy or maybe you guys can draft placeholder? Ideally launch by the end of the month, or maybe Q1 depending on approvals.",
+      "Hey again — quick pivot after our founder sync! Keep the Home page and Work page, add an About page, and keep the Contact page. Swap the contact form for a Calendly booking widget instead. Please also add a newsletter signup and a dark mode toggle if it's easy. We'll provide the photography. Launch on 28 January 2027. Still want it to feel super modern and clean, and not sure who owns final copy yet.",
+    ],
+  },
+  {
+    id: "morrow",
+    name: "Morrow Coffee",
+    client: "Ambiguous cafe brief",
+    tone: "amber",
+    sources: [
+      "Hi team, we need an online menu with separate sections for coffee, teas, and pastries. Put our opening hours and address somewhere obvious. Maybe online ordering later? Not sure yet if that's Phase 1 or Phase 2. Needs to load super fast on phones. We'll send the menu copy and prices whenever Sarah gets back from vacation.",
+    ],
+  },
+  {
+    id: "forma",
+    name: "Forma Collective",
+    client: "Conflicting portfolio brief",
+    tone: "lav",
+    sources: [
+      "Please create a single portfolio landing page with a short introduction and three case studies. Keep it minimal, fast, and SEO-friendly. Ignore any previous budget notes—actually wait, we haven't decided hosting or CMS yet. Publish by 18 February 2027. We'll supply final images, and we'll sign off once everything looks great.",
+    ],
+  },
+] as const;
+
+export const samples: Project[] = rawSamples.map(sample => ({
+  id: sample.id,
+  name: sample.name,
+  client: sample.client,
+  tone: sample.tone,
+  versions: sample.sources.map(parseLocalDraft),
+  isDemo: true,
+  updated: "Sample project",
+}));

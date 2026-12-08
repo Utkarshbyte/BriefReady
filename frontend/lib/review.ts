@@ -393,6 +393,16 @@ export async function addAndAnalyzeBackendRevision(projectId: string, source: st
   return mapBackendProject(detail, analyses, brief, 0);
 }
 
+export async function analyzeSampleProjectWithGemini(sampleProject: Project): Promise<Project> {
+  const [first, ...rest] = sampleProject.versions;
+  if (!first) throw new Error("Sample project has no source text.");
+  let hydrated = await createAndAnalyzeBackendProject(sampleProject.name, first.source);
+  for (const rev of rest) {
+    hydrated = await addAndAnalyzeBackendRevision(hydrated.id, rev.source);
+  }
+  return hydrated;
+}
+
 // Local fallback review provider when backend is offline.
 export const reviewProvider: { review(source: string): Promise<Version> } = {
   async review(source) {

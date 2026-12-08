@@ -180,7 +180,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
@@ -191,6 +191,7 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   onCompare:()=>void;
   onAudit:()=>void;
   onDelete:()=>void;
+  onAnalyzeSample?:()=>Promise<void>;
   onSaveBrief:(value:string)=>void;
   onRegenerateQuestions?:()=>Promise<void>;
   onToggle:(id:string)=>void;
@@ -201,11 +202,22 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   const [selectedId,setSelectedId] = useState("");
   const [brief,setBrief] = useState(version.brief ?? defaultBrief(project,version));
   const [regenerating,setRegenerating] = useState(false);
+  const [analyzingSample,setAnalyzingSample] = useState(false);
   const counts = summary(version);
   const items = version.items.filter(item=>filter==="all" || item.status===filter);
   const selected = version.items.find(item=>item.id===selectedId);
   const deliverables = version.items.filter(item=>item.status==="confirmed" && item.deliverable!==false);
   const questions = clientQuestions(version);
+
+  async function runSampleGemini() {
+    if (!onAnalyzeSample || analyzingSample) return;
+    setAnalyzingSample(true);
+    try {
+      await onAnalyzeSample();
+    } finally {
+      setAnalyzingSample(false);
+    }
+  }
 
   async function regenerate() {
     if (!onRegenerateQuestions || regenerating) return;
@@ -220,8 +232,9 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions"><Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind="primary" icon="plus">Add revision</Button></div>
+      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button></div>
     </div>
+    {analyzingSample && <BriefForgeLoader expectedSeconds={30} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
       {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
       <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
