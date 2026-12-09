@@ -2,6 +2,16 @@
 
 An evidence-first AI-powered project intelligence platform that transforms vague client requests into structured, quote-verified project briefs, surfaces missing requirements and ambiguities, generates targeted clarification questions, and compares scope changes across versions using Google Gemini + deterministic Python verification.
 
+## Demo
+
+Watch BriefReady turn a client request into a reviewed brief, highlight evidence, and compare revisions.
+
+
+https://github.com/user-attachments/assets/ff262745-c722-4cb3-b6fe-2f1b488125eb
+
+
+
+
 ## Repository Structure
 
 ```text
