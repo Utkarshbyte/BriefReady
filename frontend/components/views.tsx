@@ -661,8 +661,8 @@ export function AuthModal({
             />
           </div>
           <p className="form-note">
-            Judging or testing? Use <strong>Demo account</strong> to sign in instantly as{" "}
-            <code>judge-demo@briefready.app</code> without creating an account.
+            Testing the app? Click <strong>Demo account</strong> to log in instantly as{" "}
+            <code>judge-demo@briefready.app</code> with sample projects already loaded.
           </p>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="actions">

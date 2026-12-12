@@ -13,6 +13,7 @@ from app.core.security import (
 from app.db.database import get_db
 from app.models.entities import User
 from app.schemas.auth import AuthLoginIn, AuthRegisterIn, AuthResponse, UserOut
+from app.services.demo_seed import seed_demo_workspace
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -132,7 +133,7 @@ def demo_login(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    """Sign into a preconfigured demo account so judges can test without registering."""
+    """Sign into a preconfigured demo account with sample projects for instant evaluation."""
     user = db.query(User).filter(User.email == DEMO_USER_EMAIL).first()
     if not user:
         user = User(
@@ -142,6 +143,8 @@ def demo_login(
         db.add(user)
         db.commit()
         db.refresh(user)
+
+    seed_demo_workspace(db, user)
 
     token = create_access_token(user.id, user.email)
     _set_session_cookie(response, request, token)

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
+import { LandingHome } from "./LandingHome";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
 import { ApiError, api, type BackendUserOut } from "../lib/api";
@@ -17,7 +18,7 @@ import {
 } from "../lib/review";
 import type { Project, Version } from "../lib/review";
 
-type View = "dashboard" | "workspace" | "compare" | "settings";
+type View = "home" | "dashboard" | "workspace" | "compare" | "settings";
 type Dialog = "new" | "revision" | "audit" | null;
 type AuthMode = "login" | "register" | null;
 
@@ -69,7 +70,7 @@ export function BriefReady() {
   const [currentUser, setCurrentUser] = useState<BackendUserOut | null>(null);
   const [authDialog, setAuthDialog] = useState<AuthMode>(null);
   const [demoPending, setDemoPending] = useState(false);
-  const [view, setView] = useState<View>("dashboard");
+  const [view, setView] = useState<View>("home");
   const [projectId, setProjectId] = useState(samples[0].id);
   const [version, setVersion] = useState(0);
   const [tab, setTab] = useState<WorkspaceTab>("review");
@@ -193,16 +194,19 @@ export function BriefReady() {
         setProjectId(merged[0].id);
       }
       setVersion(0);
+      setView("dashboard");
       announce(customNotice ?? `Signed in as ${user.email}.`);
     } catch {
       setProjects(localOnly.length ? localOnly : samples);
+      setView("dashboard");
     }
   }
 
   async function handleDemoLogin() {
     if (demoPending) return;
     if (!backendOnline) {
-      announce("Demo preview active locally. Start FastAPI backend to test database encryption.");
+      setView("dashboard");
+      announce("Demo workspace active in browser (sample projects loaded).");
       return;
     }
     setDemoPending(true);
@@ -224,7 +228,7 @@ export function BriefReady() {
     setProjects(reset);
     setProjectId(reset[0].id);
     setVersion(0);
-    setView("dashboard");
+    setView("home");
     announce("Signed out.");
   }
 
@@ -394,163 +398,182 @@ export function BriefReady() {
 
   return (
     <>
-      <SpacetimeFabric active={theme === "spacetime"} />
-      <div className="shell">
-        <aside className="sidebar">
-          <button className="brand" type="button" onClick={() => navigate("dashboard")} aria-label="BriefReady dashboard">
-            <span className="brand-mark" aria-hidden="true">❞</span>
-            <span>Brief<strong>Ready</strong></span>
-          </button>
-          <nav aria-label="Workspace">
-            <div className="nav-label">Workspace</div>
-            <button type="button" className={"nav " + (view === "dashboard" ? "active" : "")} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard")}>
-              <Icon name="dashboard" /><span>Dashboard</span>
+      <SpacetimeFabric active={theme === "spacetime" || view === "home"} />
+      {view === "home" ? (
+        <LandingHome
+          currentUser={currentUser}
+          demoPending={demoPending}
+          onDemo={handleDemoLogin}
+          onLogin={() => setAuthDialog("login")}
+          onSignup={() => setAuthDialog("register")}
+          onLogout={handleLogout}
+          onOpenProjects={() => navigate("dashboard")}
+        />
+      ) : (
+        <div className="shell">
+          <aside className="sidebar">
+            <button className="brand" type="button" onClick={() => navigate("home")} aria-label="BriefReady home">
+              <span className="brand-mark" aria-hidden="true">❞</span>
+              <span>Brief<strong>Ready</strong></span>
             </button>
-            <button type="button" className={"nav " + (view === "compare" ? "active" : "")} aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
-              <Icon name="compare" /><span>Scope compare</span>
-            </button>
-          </nav>
-          <nav aria-label="Recent projects">
-            <div className="nav-label">Recent projects</div>
-            {projects.slice(0, 5).map(item => (
-              <button
-                key={item.id}
-                type="button"
-                className={"nav project-nav " + (view === "workspace" && item.id === project.id ? "active" : "")}
-                aria-current={view === "workspace" && item.id === project.id ? "page" : undefined}
-                onClick={() => navigate("workspace", item)}
-              >
-                <ProjectTile project={item} />
-                <span>{item.name}</span>
+            <nav aria-label="Workspace">
+              <div className="nav-label">Workspace</div>
+              <button type="button" className="nav" onClick={() => navigate("home")}>
+                <Icon name="scope" /><span>Home</span>
               </button>
-            ))}
-          </nav>
-          <div className="sidebar-bottom">
-            <button type="button" className={"nav " + (view === "settings" ? "active" : "")} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
-              <Icon name="settings" /><span>Settings</span>
-            </button>
-          </div>
-        </aside>
-        <div className="main-shell">
-          <header className="top">
-            <div className="crumb">
-              <span className="brand-mark mobile-brand" aria-hidden="true">❞</span>
-              {view === "dashboard" ? (
-                <strong>Dashboard</strong>
-              ) : (
-                <>
-                  <button type="button" onClick={() => navigate("dashboard")}>Dashboard</button>
-                  <span aria-hidden="true">/</span>
-                  <strong>{view === "compare" ? "Scope compare" : view === "settings" ? "Settings" : project.name}</strong>
-                </>
-              )}
+              <button type="button" className={"nav " + (view === "dashboard" ? "active" : "")} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard")}>
+                <Icon name="dashboard" /><span>Projects</span>
+              </button>
+              <button type="button" className={"nav " + (view === "compare" ? "active" : "")} aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
+                <Icon name="compare" /><span>Scope compare</span>
+              </button>
+            </nav>
+            <nav aria-label="Recent projects">
+              <div className="nav-label">Recent projects</div>
+              {projects.slice(0, 5).map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={"nav project-nav " + (view === "workspace" && item.id === project.id ? "active" : "")}
+                  aria-current={view === "workspace" && item.id === project.id ? "page" : undefined}
+                  onClick={() => navigate("workspace", item)}
+                >
+                  <ProjectTile project={item} />
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="sidebar-bottom">
+              <button type="button" className={"nav " + (view === "settings" ? "active" : "")} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
+                <Icon name="settings" /><span>Settings</span>
+              </button>
             </div>
-            <div className="header-tools">
-              {currentUser ? (
-                <div className="account-pill">
-                  <span className="account-email" title={currentUser.email}>{currentUser.email}</span>
-                  <button type="button" className="btn subtle account-btn" onClick={handleLogout}>Sign out</button>
-                </div>
-              ) : (
-                <div className="auth-header-actions">
-                  <button
-                    type="button"
-                    className="btn subtle account-btn"
-                    onClick={handleDemoLogin}
-                    disabled={demoPending}
-                    title="Instant login as judge-demo@briefready.app"
-                  >
-                    {demoPending ? "Signing in…" : "Demo"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn subtle account-btn"
-                    onClick={() => setAuthDialog("login")}
-                  >
-                    Log in
-                  </button>
-                  <button
-                    type="button"
-                    className="btn primary account-btn"
-                    onClick={() => setAuthDialog("register")}
-                  >
-                    Sign up
-                  </button>
-                </div>
-              )}
-              <div className="theme-picker">
-                <span className="theme-swatch" aria-hidden="true" />
-                <select aria-label="Color theme" value={theme} onChange={event => changeTheme(event.target.value)}>
-                  {themes.map(item => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </select>
-                <span className="theme-chevron" aria-hidden="true" />
+          </aside>
+          <div className="main-shell">
+            <header className="top">
+              <div className="crumb">
+                <span className="brand-mark mobile-brand" aria-hidden="true">❞</span>
+                {view === "dashboard" ? (
+                  <>
+                    <button type="button" onClick={() => navigate("home")}>Home</button>
+                    <span aria-hidden="true">/</span>
+                    <strong>Projects</strong>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => navigate("dashboard")}>Projects</button>
+                    <span aria-hidden="true">/</span>
+                    <strong>{view === "compare" ? "Scope compare" : view === "settings" ? "Settings" : project.name}</strong>
+                  </>
+                )}
               </div>
-            </div>
-          </header>
-          <main className="content">
-            {view === "dashboard" && (
-              <Dashboard
-                projects={projects}
-                sample={sample}
-                onNew={request => {
-                  setNewRequest(request);
-                  setDialog("new");
-                }}
-                onSample={(target = sample, filter = "all") => navigate("workspace", target, target.versions.length - 1, filter)}
-                onOpen={item => navigate("workspace", item)}
-                onCompare={() => navigate("compare", sample)}
-                onQuestions={() => navigate("workspace", sample, sample.versions.length - 1, "all", "questions")}
-                onPin={togglePin}
-                onDelete={handleDeleteProject}
-              />
-            )}
-            {view === "workspace" && (
-              <Workspace
-                key={`${project.id}-${version}-${initialFilter}`}
-                project={project}
-                index={version}
-                tab={tab}
-                initialFilter={initialFilter}
-                onTab={setTab}
-                onVersion={value => {
-                  setVersion(value);
-                  setInitialFilter("all");
-                }}
-                onRevision={() => setDialog("revision")}
-                onCompare={compare}
-                onAudit={() => setDialog("audit")}
-                onDelete={() => handleDeleteProject(project)}
-                onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
-                onSaveBrief={handleSaveBrief}
-                onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
-                onToggle={toggle}
-                onCopy={copyText}
-              />
-            )}
-            {view === "compare" && (
-              <Compare
-                project={project}
-                projects={projects}
-                from={range.from}
-                to={range.to}
-                backendOnline={Boolean(backendOnline && currentUser)}
-                onRange={(from, to) => setRange({ from, to })}
-                onProject={item => navigate("compare", item)}
-                onOpen={() => navigate("workspace", project)}
-                onRevision={() => setDialog("revision")}
-              />
-            )}
-            {view === "settings" && (
-              <SettingsView
-                backendOnline={backendOnline}
-                onRecheckBackend={recheckBackend}
-              />
-            )}
-          </main>
+              <div className="header-tools">
+                {currentUser ? (
+                  <div className="account-pill">
+                    <span className="account-email" title={currentUser.email}>{currentUser.email}</span>
+                    <button type="button" className="btn subtle account-btn" onClick={handleLogout}>Sign out</button>
+                  </div>
+                ) : (
+                  <div className="auth-header-actions">
+                    <button
+                      type="button"
+                      className="btn subtle account-btn"
+                      onClick={handleDemoLogin}
+                      disabled={demoPending}
+                      title="Instant login as judge-demo@briefready.app"
+                    >
+                      {demoPending ? "Signing in…" : "Demo"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn subtle account-btn"
+                      onClick={() => setAuthDialog("login")}
+                    >
+                      Log in
+                    </button>
+                    <button
+                      type="button"
+                      className="btn primary account-btn"
+                      onClick={() => setAuthDialog("register")}
+                    >
+                      Sign up
+                    </button>
+                  </div>
+                )}
+                <div className="theme-picker">
+                  <span className="theme-swatch" aria-hidden="true" />
+                  <select aria-label="Color theme" value={theme} onChange={event => changeTheme(event.target.value)}>
+                    {themes.map(item => (
+                      <option key={item.id} value={item.id}>{item.label}</option>
+                    ))}
+                  </select>
+                  <span className="theme-chevron" aria-hidden="true" />
+                </div>
+              </div>
+            </header>
+            <main className="content">
+              {view === "dashboard" && (
+                <Dashboard
+                  projects={projects}
+                  sample={sample}
+                  onNew={request => {
+                    setNewRequest(request);
+                    setDialog("new");
+                  }}
+                  onSample={(target = sample, filter = "all") => navigate("workspace", target, target.versions.length - 1, filter)}
+                  onOpen={item => navigate("workspace", item)}
+                  onCompare={() => navigate("compare", sample)}
+                  onQuestions={() => navigate("workspace", sample, sample.versions.length - 1, "all", "questions")}
+                  onPin={togglePin}
+                  onDelete={handleDeleteProject}
+                />
+              )}
+              {view === "workspace" && (
+                <Workspace
+                  key={`${project.id}-${version}-${initialFilter}`}
+                  project={project}
+                  index={version}
+                  tab={tab}
+                  initialFilter={initialFilter}
+                  onTab={setTab}
+                  onVersion={value => {
+                    setVersion(value);
+                    setInitialFilter("all");
+                  }}
+                  onRevision={() => setDialog("revision")}
+                  onCompare={compare}
+                  onAudit={() => setDialog("audit")}
+                  onDelete={() => handleDeleteProject(project)}
+                  onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
+                  onSaveBrief={handleSaveBrief}
+                  onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
+                  onToggle={toggle}
+                  onCopy={copyText}
+                />
+              )}
+              {view === "compare" && (
+                <Compare
+                  project={project}
+                  projects={projects}
+                  from={range.from}
+                  to={range.to}
+                  backendOnline={Boolean(backendOnline && currentUser)}
+                  onRange={(from, to) => setRange({ from, to })}
+                  onProject={item => navigate("compare", item)}
+                  onOpen={() => navigate("workspace", project)}
+                  onRevision={() => setDialog("revision")}
+                />
+              )}
+              {view === "settings" && (
+                <SettingsView
+                  backendOnline={backendOnline}
+                  onRecheckBackend={recheckBackend}
+                />
+              )}
+            </main>
+          </div>
         </div>
-      </div>
+      )}
       {dialog === "audit" && <Audit project={project} index={version} onClose={() => setDialog(null)} />}
       {(dialog === "new" || dialog === "revision") && (
         <RequestForm

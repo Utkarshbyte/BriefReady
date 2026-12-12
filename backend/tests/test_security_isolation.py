@@ -97,16 +97,27 @@ class TestAuthIsolationAndEncryption(unittest.TestCase):
         self.assertEqual(good.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
-        # Demo login works idempotently without prior registration
+        # Demo login works idempotently and seeds sample projects into the demo workspace
         self.client.cookies.clear()
         demo_first = self.client.post("/api/auth/demo")
         self.assertEqual(demo_first.status_code, 200, demo_first.text)
         self.assertEqual(demo_first.json()["user"]["email"], "judge-demo@briefready.app")
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
+        demo_projects = self.client.get("/api/projects")
+        self.assertEqual(demo_projects.status_code, 200)
+        self.assertEqual(len(demo_projects.json()), 2)
+        for p in demo_projects.json():
+            detail = self.client.get(f"/api/projects/{p['id']}")
+            self.assertEqual(detail.status_code, 200)
+            for v in detail.json()["versions"]:
+                self.assertEqual(self.client.get(f"/api/versions/{v['id']}/analysis").status_code, 200)
+            self.assertEqual(self.client.get(f"/api/projects/{p['id']}/brief").status_code, 200)
+
         demo_second = self.client.post("/api/auth/demo")
         self.assertEqual(demo_second.status_code, 200, demo_second.text)
         self.assertEqual(demo_second.json()["user"]["id"], demo_first.json()["user"]["id"])
+        self.assertEqual(len(self.client.get("/api/projects").json()), 2)
 
     def test_workspace_isolation_across_all_endpoints(self) -> None:
         user_a = self._register("alice@agency.com")
