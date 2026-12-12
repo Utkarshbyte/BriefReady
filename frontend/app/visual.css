@@ -1966,3 +1966,19 @@
   .lh-step-row.flip .lh-step-stage { order: 2; }
   .lh-compare-layer { padding: 24px 28px; }
 }
+
+.nav-add {
+  margin-top: 6px;
+  border: 1px dashed var(--line);
+  color: var(--text);
+}
+
+.nav-add .icon {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  font-weight: 700;
+}
+
+.nav-add:hover {
+  border-color: var(--selected-border);
+}

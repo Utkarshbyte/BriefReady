@@ -428,6 +428,16 @@ export function BriefReady() {
               <button type="button" className={"nav " + (view === "compare" ? "active" : "")} aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
                 <Icon name="compare" /><span>Scope compare</span>
               </button>
+              <button
+                type="button"
+                className="nav nav-add"
+                onClick={() => {
+                  setNewRequest("");
+                  setDialog("new");
+                }}
+              >
+                <Icon name="plus" /><span>Add project</span>
+              </button>
             </nav>
             <nav aria-label="Recent projects">
               <div className="nav-label">Recent projects</div>
