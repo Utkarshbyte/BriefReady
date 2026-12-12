@@ -398,6 +398,7 @@ export function BriefReady() {
 
   return (
     <>
+      {view === "home" && <div className="lh-backdrop" aria-hidden="true" />}
       <SpacetimeFabric active={theme === "spacetime" || view === "home"} />
       {view === "home" ? (
         <LandingHome
