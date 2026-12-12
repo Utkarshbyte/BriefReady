@@ -176,6 +176,8 @@ def generate_clarification_questions(analysis_id: str, db: Session = Depends(get
             status_code=404,
             detail={"error": {"code": "ANALYSIS_NOT_FOUND", "message": "Analysis not found."}},
         )
+    if any(q.reply for q in analysis.questions):
+        raise HTTPException(409, detail={"error": {"code": "QUESTIONS_HAVE_REPLIES", "message": "These questions have saved client replies. Add a request revision to generate new questions without losing them."}})
     try:
         return regenerate_analysis_questions(db, analysis)
     except LLMProviderError as exc:

@@ -90,11 +90,37 @@ class RequirementOut(BaseModel):
     reason: Optional[str] = None
 
 
+ReplyStatus = Literal["unchecked", "answered", "partially_answered", "unanswered", "conflicting"]
+
+
+class ReplyIn(BaseModel):
+    content: str = Field(..., min_length=1, max_length=10000)
+
+
+class ReplyOut(BaseModel):
+    content: str
+    status: ReplyStatus
+    explanation: Optional[str] = None
+    source_quote: Optional[str] = None
+    follow_up: Optional[str] = None
+    model_name: Optional[str] = None
+    checked_at: Optional[datetime] = None
+    updated_at: datetime
+
+
+class LLMReplyAssessment(BaseModel):
+    status: Literal["answered", "partially_answered", "unanswered", "conflicting"]
+    explanation: str = Field(..., min_length=1, max_length=2000)
+    source_quote: Optional[str] = Field(default=None, max_length=10000, description="Exact quote from the pasted reply supporting the assessment, or null.")
+    follow_up: Optional[str] = Field(default=None, max_length=2000)
+
+
 class QuestionOut(BaseModel):
     id: str = Field(..., examples=["Q-001"])
     requirement_id: str
     question: str
     priority: QuestionPriority
+    reply: Optional[ReplyOut] = None
 
 
 class AnalysisSummary(BaseModel):

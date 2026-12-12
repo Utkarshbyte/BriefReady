@@ -77,6 +77,24 @@ class Question(Base):
     priority = Column(String, nullable=False)
 
     analysis = relationship("Analysis", back_populates="questions")
+    reply = relationship("QuestionReply", back_populates="question", uselist=False, cascade="all, delete-orphan")
+
+
+class QuestionReply(Base):
+    __tablename__ = "question_replies"
+
+    id = Column(String, primary_key=True, default=lambda: generate_id("reply"))
+    question_id = Column(String, ForeignKey("questions.id"), nullable=False, unique=True)
+    content = Column(Text, nullable=False)
+    status = Column(String, nullable=False, default="unchecked")
+    explanation = Column(Text, nullable=True)
+    source_quote = Column(Text, nullable=True)
+    follow_up = Column(Text, nullable=True)
+    model_name = Column(String, nullable=True)
+    checked_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    question = relationship("Question", back_populates="reply")
 
 
 class Brief(Base):

@@ -72,6 +72,22 @@ export interface BackendQuestionOut {
   requirement_id: string;
   question: string;
   priority: BackendQuestionPriority;
+  reply?: BackendReply | null;
+}
+
+export interface BackendReply {
+  content: string;
+  status: "unchecked" | "answered" | "partially_answered" | "unanswered" | "conflicting";
+  explanation: string | null;
+  source_quote: string | null;
+  follow_up: string | null;
+  model_name: string | null;
+  checked_at: string | null;
+  updated_at: string;
+}
+
+function replyPath(analysisId: string, questionId: string) {
+  return `/api/analyses/${encodeURIComponent(analysisId)}/questions/${encodeURIComponent(questionId)}/reply`;
 }
 
 export interface BackendAnalysisSummary {
@@ -192,6 +208,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getReply(analysisId: string, questionId: string): Promise<BackendReply | null> {
+    return request(replyPath(analysisId, questionId));
+  },
+
+  saveReply(analysisId: string, questionId: string, content: string): Promise<BackendReply> {
+    return request(replyPath(analysisId, questionId), { method: "PUT", body: JSON.stringify({ content }) });
+  },
+
+  checkReply(analysisId: string, questionId: string, content: string): Promise<BackendReply> {
+    return request(`${replyPath(analysisId, questionId)}/check`, { method: "POST", body: JSON.stringify({ content }) });
+  },
   async checkHealth(): Promise<boolean> {
     try {
       const res = await fetch(`${getApiBaseUrl()}/health`);

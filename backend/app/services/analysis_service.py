@@ -8,6 +8,7 @@ from app.schemas.analysis import (
     EvidenceSpan,
     QuestionOut,
     RequirementOut,
+    ReplyOut,
 )
 from app.services.evidence_validator import validate_requirement_evidence
 
@@ -35,6 +36,7 @@ def build_response_from_db(analysis: Analysis, project_id: str) -> AnalysisRespo
             requirement_id=q.requirement_code,
             question=q.question,
             priority=q.priority,  # type: ignore
+            reply=ReplyOut.model_validate(q.reply, from_attributes=True) if q.reply else None,
         )
         for q in analysis.questions
     ]

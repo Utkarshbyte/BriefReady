@@ -49,6 +49,36 @@ Frontend runs at `http://localhost:3000`.
 
 ## Verification
 
+### Client question replies
+
+In a Gemini-analyzed project, open **Client questions** and paste the client's answer below a question. **Save reply** stores it without assessing it; **Check with Gemini** saves it first, then assesses whether it answers that specific question in the original request's context.
+
+Results are **Answered**, **Partially answered**, **Unanswered**, or **Conflicting**, with an explanation, supporting reply quote, and a follow-up when unresolved. This is advisory: no original requirements, request text, or edited brief is automatically changed. Quotes must match the pasted reply; unsupported positive assessments are downgraded. Quote verification establishes provenance, not semantic correctness, so human review remains necessary.
+
+Editing a reply invalidates its old assessment. Failed AI checks keep the saved reply and browser draft for retry. Drafts are scoped to project, analysis/version and question. Existing saved replies block question regeneration to avoid deleting them; add a request revision for a new set of questions. Replies remain attached to their original analysis and are never transferred to another question that reuses the same display ID.
+
+The feature uses the existing `GEMINI_API_KEY`, optional `GEMINI_MODEL`, and `DATABASE_URL`; no new API key is needed. Startup creates a new `question_replies` table through the existing database initialization, without altering existing tables. The database role needs CREATE TABLE permission on first deployment. A persistent database is needed for durable server-side storage. Existing project APIs have no user authentication; this addition does not introduce accounts or per-user access control. Use non-sensitive test replies until that separate work is complete.
+
+In offline/local demo projects, replies can be drafted locally but AI checks are disabled. Analyze the project with Gemini once the backend is connected to enable checking. Browser storage failures are reported, and empty replies cannot be submitted.
+
+API endpoints:
+
+- `GET /api/analyses/{analysis_id}/questions/{question_code}/reply` — saved reply or null.
+- `PUT /api/analyses/{analysis_id}/questions/{question_code}/reply` — save `{ "content": "client reply" }` and clear stale assessments when text changes.
+- `POST /api/analyses/{analysis_id}/questions/{question_code}/reply/check` — save and assess the same payload; AI failures return 502 while keeping the reply saved.
+
+Run the new tests without a live API key:
+
+```sh
+cd backend
+python -m unittest discover -s tests -p 'test_replies.py' -v
+cd ../frontend
+npm ci
+npm run test:replies
+```
+
+API tests mock Gemini. A real Gemini round trip still requires a configured key. For manual acceptance, ask for an exact launch date and try a complete date, a vague answer, an unrelated answer, and contradictory dates. Verify the reason/quote, edit a checked answer, reload, and retry after an API error.
+
 - **Backend offline unit & scope comparison tests:**
   ```powershell
   cd backend

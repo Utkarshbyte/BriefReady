@@ -12,6 +12,7 @@ from app.schemas.analysis import (
     LLMImpactResult,
     LLMQuestionGenerationResult,
     LLMScopeComparisonResult,
+    LLMReplyAssessment,
 )
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -139,6 +140,10 @@ class GeminiProvider:
         return self._generate_structured(
             self.questions_prompt, wrapped_input, LLMQuestionGenerationResult
         )
+
+    def assess_reply(self, context: dict) -> LLMReplyAssessment:
+        prompt = (PROMPTS_DIR / "assess_reply.txt").read_text(encoding="utf-8")
+        return self._generate_structured(prompt, json.dumps(context, ensure_ascii=False), LLMReplyAssessment)
 
     def compare_scope_pairs(self, candidate_pairs: list[dict]) -> LLMScopeComparisonResult:
         wrapped_input = (

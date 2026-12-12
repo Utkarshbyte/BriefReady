@@ -476,6 +476,20 @@ small { font-size:13px }
 .question:first-child { padding-top:0 }
 .question:last-child { border-bottom:0; padding-bottom:0 }
 .question .badge { flex:none }
+.question-with-reply { display:block }
+.question-heading { display:flex; gap:10px; align-items:flex-start }
+.client-reply { margin-top:14px; min-width:0 }
+.client-reply label { display:block; margin-bottom:6px; font-weight:600 }
+.client-reply textarea { width:100%; resize:vertical; min-height:96px; padding:10px; font:inherit; color:var(--text); background:var(--panel); border:1px solid var(--line); border-radius:8px; box-sizing:border-box }
+.client-reply .actions { margin-top:10px }
+.client-reply .muted,.client-reply .form-error { margin:10px 0 0; font-size:13px }
+.client-reply button:disabled { opacity:.55; cursor:not-allowed }
+.reply-assessment { margin-top:12px; border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:8px; padding:12px; overflow-wrap:anywhere }
+.reply-answered { border-left-color:var(--green) }
+.reply-conflicting { border-left-color:var(--rose) }
+.reply-assessment p { margin:8px 0 }
+.reply-assessment blockquote { margin:8px 0; padding-left:12px; border-left:2px solid var(--line); white-space:pre-wrap }
+.reply-assessment small { color:var(--muted) }
 .compare-controls {
   display:flex;
   gap:10px;

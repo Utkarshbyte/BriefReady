@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { BriefForgeLoader } from "./BriefForgeLoader";
+import { ClientReply } from "./ClientReply";
 import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult } from "../lib/api";
 import {
   clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
@@ -227,11 +228,12 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,backendOnline=false,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
   initialFilter:Filter;
+  backendOnline?:boolean;
   onTab:(tab:WorkspaceTab)=>void;
   onVersion:(version:number)=>void;
   onRevision:()=>void;
@@ -310,7 +312,13 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
       </section>}
       {tab==="questions" && <section className="panel">
         <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}</div></div>
-        <div className="panel-body">{questions.length ? questions.map(item=><div className="question" key={item.id}><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
+        <div className="panel-body">{questions.length ? questions.map(item=><div className="question question-with-reply" key={`${item.id}-${item.questionId ?? "local"}-${item.question}`}>
+          <div className="question-heading"><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>
+          <ClientReply
+            storageKey={`briefready.reply.v1:${project.id}:${version.analysisId ?? index}:${item.questionId ?? item.id}:${item.question}`}
+            analysisId={version.analysisId} questionId={item.questionId} initialReply={item.reply} online={backendOnline}
+          />
+        </div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}
       <SourcePanel version={version} index={index} selected={selected}/>
     </div>

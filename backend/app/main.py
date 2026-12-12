@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.comparisons import router as comparisons_router
 from app.api.routes.workspace import router as workspace_router
+from app.api.routes.replies import router as replies_router
 from app.db.database import init_db
 from app.models import entities  # noqa: F401 — ensures tables register before create_all
 
@@ -23,6 +24,7 @@ app.add_middleware(
 
 app.include_router(workspace_router)
 app.include_router(comparisons_router)
+app.include_router(replies_router)
 
 
 @app.get("/health")
