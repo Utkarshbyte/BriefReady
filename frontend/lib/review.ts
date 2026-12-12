@@ -8,10 +8,11 @@ import {
   type BackendQuestionPriority,
   type BackendReply,
   type BackendRequirementCategory,
+  type RequirementEvent,
 } from "./api";
 import { samples } from "./samples";
 
-export const reviewStatuses = ["confirmed", "unclear", "missing"] as const;
+export const reviewStatuses = ["confirmed", "unclear", "missing", "out_of_scope"] as const;
 export type ReviewStatus = typeof reviewStatuses[number];
 export type DiffKind =
   | "added"
@@ -28,6 +29,7 @@ export const labels: Record<
   confirmed: "Confirmed",
   unclear: "Unclear",
   missing: "Missing",
+  out_of_scope: "Out of scope",
   added: "Added",
   changed: "Modified",
   removed: "Removed",
@@ -45,6 +47,10 @@ export const labels: Record<
 
 export interface Requirement {
   id: string;
+  databaseId?: string;
+  questionDatabaseId?: string;
+  decisionNote?: string;
+  history?: RequirementEvent[];
   title: string;
   detail: string;
   status: ReviewStatus;
@@ -64,6 +70,7 @@ export interface Requirement {
 export interface Version {
   source: string;
   items: Requirement[];
+  questions?: Requirement[];
   engine?: "local" | "remote";
   checked?: string[];
   brief?: string;
@@ -108,14 +115,14 @@ export function saveProjects(projects: Project[]) {
 }
 
 export function summary(version: Version) {
-  const counts = { confirmed: 0, unclear: 0, missing: 0 };
+  const counts = { confirmed: 0, unclear: 0, missing: 0, out_of_scope: 0 };
   for (const item of version.items) counts[item.status]++;
   return counts;
 }
 
 export function projectStatus(version: Version): ProjectStatus {
   const count = summary(version);
-  if (!count.confirmed && !count.unclear) return "draft";
+  if (!version.items.length) return "draft";
   return count.unclear || count.missing ? "review" : "ready";
 }
 
@@ -131,7 +138,7 @@ export function quoteRange(version: Version, item?: Requirement) {
 
 export function defaultBrief(project: Project, version: Version) {
   const known = version.items.filter(item => item.status === "confirmed");
-  const open = version.items.filter(item => item.status !== "confirmed");
+  const open = version.items.filter(item => item.status === "unclear" || item.status === "missing");
   return [
     project.name, "", "Confirmed scope",
     ...(known.length ? known.map(item => "• " + item.detail) : ["To be confirmed"]),
@@ -142,7 +149,7 @@ export function defaultBrief(project: Project, version: Version) {
 
 export function clientQuestions(version: Version) {
   const priorityRank: Record<BackendQuestionPriority, number> = { high: 3, medium: 2, low: 1 };
-  return version.items
+  return (version.questions ?? version.items)
     .filter(item => item.question)
     .sort((a, b) => {
       const rankDiff = (b.priority ? priorityRank[b.priority] : 0) - (a.priority ? priorityRank[a.priority] : 0);
@@ -268,8 +275,11 @@ export function mapAnalysisToVersion(
 
     return {
       id: req.id,
+      databaseId: req.database_id ?? undefined,
+      decisionNote: req.decision_note ?? undefined,
+      history: req.history,
       title: req.title,
-      detail,
+      detail: req.decision_note ?? detail,
       status: req.status,
       category: req.category,
       quote: req.source_quote ?? undefined,
@@ -279,6 +289,7 @@ export function mapAnalysisToVersion(
       multipleMatches: hasMultiple,
       question: q?.question,
       questionId: q?.id,
+      questionDatabaseId: q?.database_id ?? undefined,
       reply: q?.reply,
       priority: q?.priority,
       deliverable: req.category === "feature" || req.category === "objective",
@@ -288,6 +299,12 @@ export function mapAnalysisToVersion(
   return {
     source,
     items,
+    questions: analysis.questions.flatMap(q => {
+      const linked = items.find(r => r.id === q.requirement_id);
+      return linked ? [{ ...linked, id: `question-${q.database_id ?? q.id}`, question: q.question, questionId: q.id,
+        questionDatabaseId: q.database_id ?? undefined, priority: q.priority, reply: q.reply }] : [];
+    }),
+    checked: analysis.requirements.filter(r => r.completed).map(r => r.id),
     engine: "remote",
     versionId: analysis.version_id,
     versionNumber,
@@ -305,10 +322,11 @@ export function mapBackendProject(
   analyses: Record<string, BackendAnalysisResponse>,
   brief?: BackendBriefOut | null,
   indexHint = 0,
+  briefs: Record<string, BackendBriefOut> = {},
 ): Project {
   const versions: Version[] = detail.versions.map(v => {
     const analysis = analyses[v.id];
-    const versionBrief = brief && brief.version_id === v.id ? brief : null;
+    const versionBrief = briefs[v.id] ?? (brief && brief.version_id === v.id ? brief : null);
     if (analysis) {
       return mapAnalysisToVersion(v.original_text, analysis, v.version_number, versionBrief);
     }
@@ -341,6 +359,7 @@ export async function hydrateBackendProjects(): Promise<Project[]> {
     list.map(async (item, index) => {
       const detail = await api.getProject(item.id);
       const analyses: Record<string, BackendAnalysisResponse> = {};
+      const briefs: Record<string, BackendBriefOut> = {};
       await Promise.all(
         detail.versions.map(async v => {
           try {
@@ -348,6 +367,8 @@ export async function hydrateBackendProjects(): Promise<Project[]> {
           } catch {
             // Version may not have been analyzed yet.
           }
+          try { briefs[v.id] = await api.getLatestBrief(item.id, v.id); }
+          catch { /* A version may not have a brief yet. */ }
         }),
       );
       let brief: BackendBriefOut | null = null;
@@ -356,7 +377,7 @@ export async function hydrateBackendProjects(): Promise<Project[]> {
       } catch {
         // Brief may not have been generated yet.
       }
-      return mapBackendProject(detail, analyses, brief, index);
+      return mapBackendProject(detail, analyses, brief, index, briefs);
     }),
   );
   return hydrated;

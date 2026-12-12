@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { Audit, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
-import { api } from "../lib/api";
+import { api, type RequirementPatch, type WorkspaceUpdate } from "../lib/api";
 import { samples } from "../lib/samples";
 import {
   addAndAnalyzeBackendRevision,
   analyzeSampleProjectWithGemini,
   createAndAnalyzeBackendProject,
   hydrateBackendProjects,
+  mapAnalysisToVersion,
   readProjects,
   reviewProvider,
   saveProjects,
@@ -219,31 +220,46 @@ export function BriefReady() {
           v => ({ ...v, brief: saved.content, briefId: saved.id }),
           "Brief saved to backend.",
         );
-        return;
+        return saved.content;
       } catch (err) {
         announce(err instanceof Error ? err.message : "Could not save brief to backend.");
         return;
       }
     }
     updateVersion(v => ({ ...v, brief: value }), "Brief saved.");
+    return value;
+  }
+
+  function applyWorkspaceUpdate(update: WorkspaceUpdate) {
+    setProjects(current => current.map(p => p.id !== update.analysis.project_id ? p : {
+      ...p, versions: p.versions.map(v => v.versionId !== update.analysis.version_id ? v : {
+        ...v, ...mapAnalysisToVersion(v.source, update.analysis, v.versionNumber, update.brief),
+      }),
+    }));
+  }
+
+  async function refreshWorkspace() {
+    const current = project.versions[version];
+    if (!current.versionId) return;
+    const [analysis, brief] = await Promise.all([
+      api.getLatestAnalysis(current.versionId), api.getLatestBrief(project.id, current.versionId),
+    ]);
+    applyWorkspaceUpdate({ analysis, brief });
+  }
+
+  async function resolveRequirement(id: string, patch: RequirementPatch) {
+    if (!backendOnline) throw new Error("Connect the backend to save requirement decisions.");
+    applyWorkspaceUpdate(await api.patchRequirement(id, patch));
+    announce("Decision saved. Readiness and brief updated.");
   }
 
   async function handleRegenerateQuestions() {
     const snapshot = project.versions[version];
     if (project.source !== "backend" || !snapshot?.analysisId) return;
     try {
-      const updatedQuestions = await api.regenerateQuestions(snapshot.analysisId);
-      const byReqId = new Map(updatedQuestions.map(q => [q.requirement_id, q]));
-      updateVersion(
-        v => ({
-          ...v,
-          items: v.items.map(item => {
-            const q = byReqId.get(item.id);
-            return q ? { ...item, question: q.question, questionId: q.id, priority: q.priority } : item;
-          }),
-        }),
-        "Clarification questions regenerated.",
-      );
+      await api.regenerateQuestions(snapshot.analysisId);
+      await refreshWorkspace();
+      announce("Clarification questions regenerated.");
     } catch (err) {
       announce(err instanceof Error ? err.message : "Could not regenerate questions.");
     }
@@ -253,7 +269,14 @@ export function BriefReady() {
     announce((await copy(value)) ? `${label} copied.` : "Copy is unavailable in this preview.");
   }
 
-  function toggle(id: string) {
+  async function toggle(id: string) {
+    if (project.source === "backend") {
+      const snapshot = project.versions[version];
+      const item = snapshot.items.find(r => r.id === id);
+      if (!item?.databaseId) throw new Error("This deliverable needs a database ID. Reload the project.");
+      await resolveRequirement(item.databaseId, { completed: !snapshot.checked?.includes(id) });
+      return;
+    }
     updateVersion(snapshot => {
       const checked = new Set(snapshot.checked);
       if (checked.has(id)) checked.delete(id);
@@ -411,6 +434,8 @@ export function BriefReady() {
                 onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
                 onSaveBrief={handleSaveBrief}
                 onRegenerateQuestions={project.source === "backend" && backendOnline ? handleRegenerateQuestions : undefined}
+                onResolve={project.source === "backend" ? resolveRequirement : undefined}
+                onWorkspaceChanged={refreshWorkspace}
                 onToggle={toggle}
                 onCopy={copyText}
               />

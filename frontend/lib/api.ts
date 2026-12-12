@@ -13,7 +13,7 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
-export type BackendRequirementStatus = "confirmed" | "unclear" | "missing";
+export type BackendRequirementStatus = "confirmed" | "unclear" | "missing" | "out_of_scope";
 export type BackendRequirementCategory =
   | "objective"
   | "feature"
@@ -58,6 +58,7 @@ export interface BackendEvidenceSpan {
 
 export interface BackendRequirementOut {
   id: string;
+  database_id?: string | null;
   title: string;
   category: BackendRequirementCategory;
   status: BackendRequirementStatus;
@@ -65,10 +66,37 @@ export interface BackendRequirementOut {
   evidence_verified: boolean;
   evidence_spans: BackendEvidenceSpan[];
   reason: string | null;
+  decision_note?: string | null;
+  completed?: boolean;
+  resolved_at?: string | null;
+  history?: RequirementEvent[];
+}
+
+export interface RequirementEvent {
+  id: string;
+  previous_status: BackendRequirementStatus;
+  status: BackendRequirementStatus;
+  previous_note: string | null;
+  decision_note: string | null;
+  previous_completed: boolean;
+  completed: boolean;
+  created_at: string;
+}
+
+export interface RequirementPatch {
+  status?: BackendRequirementStatus;
+  decision_note?: string;
+  completed?: boolean;
+}
+
+export interface WorkspaceUpdate {
+  analysis: BackendAnalysisResponse;
+  brief: BackendBriefOut;
 }
 
 export interface BackendQuestionOut {
   id: string;
+  database_id?: string | null;
   requirement_id: string;
   question: string;
   priority: BackendQuestionPriority;
@@ -208,6 +236,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  patchRequirement(id: string, patch: RequirementPatch): Promise<WorkspaceUpdate> {
+    return request(`/api/requirements/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(patch) });
+  },
+
+  saveQuestionReply(id: string, content: string): Promise<BackendQuestionOut> {
+    return request(`/api/questions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ content }) });
+  },
   getReply(analysisId: string, questionId: string): Promise<BackendReply | null> {
     return request(replyPath(analysisId, questionId));
   },
@@ -282,8 +317,8 @@ export const api = {
     });
   },
 
-  getLatestBrief(projectId: string): Promise<BackendBriefOut> {
-    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief`);
+  getLatestBrief(projectId: string, versionId?: string): Promise<BackendBriefOut> {
+    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief${versionId ? `?version_id=${encodeURIComponent(versionId)}` : ""}`);
   },
 
   updateBrief(briefId: string, content: string): Promise<BackendBriefOut> {

@@ -249,11 +249,12 @@ class TestAPIPipelineMocked(unittest.TestCase):
                 json={"content": "# Custom Edited Brief\nUpdated scope notes."},
             )
             self.assertEqual(patched.status_code, 200, patched.text)
-            self.assertEqual(patched.json()["content"], "# Custom Edited Brief\nUpdated scope notes.")
+            self.assertTrue(patched.json()["content"].startswith("# Custom Edited Brief\nUpdated scope notes."))
+            self.assertIn("briefready:workspace:start", patched.json()["content"])
 
             latest_brief = self.client.get(f"/api/projects/{proj['id']}/brief")
             self.assertEqual(latest_brief.status_code, 200)
-            self.assertEqual(latest_brief.json()["content"], "# Custom Edited Brief\nUpdated scope notes.")
+            self.assertEqual(latest_brief.json()["content"], patched.json()["content"])
 
             # Regenerate clarification questions
             instance.generate_questions.return_value = LLMQuestionGenerationResult(

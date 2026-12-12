@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote, unquote
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -36,6 +36,22 @@ Base = declarative_base()
 def init_db() -> str | None:
     try:
         Base.metadata.create_all(bind=engine)
+        # create_all does not add columns to existing deployments. These additive
+        # migrations are compatible with SQLite and PostgreSQL and retain all data.
+        additions = {
+            "decision_note": "TEXT",
+            "completed": "BOOLEAN NOT NULL DEFAULT FALSE",
+            "resolved_at": "TIMESTAMP",
+        }
+        for name, ddl in additions.items():
+            if name not in {c["name"] for c in inspect(engine).get_columns("requirements")}:
+                try:
+                    with engine.begin() as connection:
+                        connection.execute(text(f"ALTER TABLE requirements ADD COLUMN {name} {ddl}"))
+                except Exception:
+                    # Another worker may have added it between inspection and ALTER.
+                    if name not in {c["name"] for c in inspect(engine).get_columns("requirements")}:
+                        raise
         return None
     except Exception as exc:
         return str(exc)

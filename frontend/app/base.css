@@ -490,6 +490,16 @@ small { font-size:13px }
 .reply-assessment p { margin:8px 0 }
 .reply-assessment blockquote { margin:8px 0; padding-left:12px; border-left:2px solid var(--line); white-space:pre-wrap }
 .reply-assessment small { color:var(--muted) }
+.requirement-card { margin-bottom:14px; border:1px solid var(--line); border-radius:10px; overflow:hidden }
+.requirement-card .requirement { border:0; margin:0; border-radius:0 }
+.requirement-decision { padding:0 14px 14px; overflow-wrap:anywhere }
+.requirement-decision details { margin-top:10px }
+.requirement-decision summary { cursor:pointer; font-size:13px; color:var(--muted) }
+.requirement-decision .field { margin-top:12px }
+.requirement-decision textarea { width:100%; min-height:80px; padding:10px; border-radius:8px; background:var(--panel); resize:vertical }
+.decision-history { padding-left:20px; font-size:13px; margin:12px 0 0 }
+.decision-history li { margin-bottom:10px }
+.badge.out_of_scope { color:var(--muted) }
 .compare-controls {
   display:flex;
   gap:10px;

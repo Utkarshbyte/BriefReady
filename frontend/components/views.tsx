@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { BriefForgeLoader } from "./BriefForgeLoader";
 import { ClientReply } from "./ClientReply";
+import { RequirementDecision } from "./RequirementDecision";
+import type { RequirementPatch } from "../lib/api";
 import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult } from "../lib/api";
 import {
   clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
@@ -228,7 +230,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,backendOnline=false,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,backendOnline=false,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy,onResolve,onWorkspaceChanged}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
@@ -241,9 +243,11 @@ export function Workspace({project,index,tab,initialFilter,backendOnline=false,o
   onAudit:()=>void;
   onDelete:()=>void;
   onAnalyzeSample?:()=>Promise<void>;
-  onSaveBrief:(value:string)=>void;
+  onSaveBrief:(value:string)=>Promise<string | undefined>;
   onRegenerateQuestions?:()=>Promise<void>;
-  onToggle:(id:string)=>void;
+  onToggle:(id:string)=>void | Promise<void>;
+  onResolve?:(id:string,patch:RequirementPatch)=>Promise<void>;
+  onWorkspaceChanged?:()=>Promise<void>;
   onCopy:(value:string,label:string)=>void;
 }) {
   const version = project.versions[index];
@@ -252,6 +256,30 @@ export function Workspace({project,index,tab,initialFilter,backendOnline=false,o
   const [brief,setBrief] = useState(version.brief ?? defaultBrief(project,version));
   const [regenerating,setRegenerating] = useState(false);
   const [analyzingSample,setAnalyzingSample] = useState(false);
+  const [checklistBusy,setChecklistBusy] = useState(false);
+  const [checklistError,setChecklistError] = useState("");
+  const [savingBrief,setSavingBrief] = useState(false);
+  const previousBrief = useRef(version.brief ?? defaultBrief(project,version));
+  useEffect(() => {
+    const next = version.brief ?? defaultBrief(project,version);
+    if (previousBrief.current !== next) {
+      const previous = previousBrief.current;
+      setBrief(current => current === previous ? next : current);
+      previousBrief.current = next;
+    }
+  }, [version.brief, project, version]);
+  async function toggleDeliverable(id: string) {
+    if (checklistBusy) return;
+    setChecklistBusy(true); setChecklistError("");
+    try { await onToggle(id); }
+    catch (err) { setChecklistError(err instanceof Error ? err.message : "Could not save checklist progress."); }
+    finally { setChecklistBusy(false); }
+  }
+  async function saveBrief() {
+    setSavingBrief(true);
+    try { const saved = await onSaveBrief(brief); if (saved !== undefined) setBrief(saved); }
+    finally { setSavingBrief(false); }
+  }
   const counts = summary(version);
   const items = version.items.filter(item=>filter==="all" || item.status===filter);
   const selected = version.items.find(item=>item.id===selectedId);
@@ -299,24 +327,29 @@ export function Workspace({project,index,tab,initialFilter,backendOnline=false,o
           {items.length ? items.map(item=>{
             const linked = quoteRange(version,item)!==null;
             const body = <><span className="req-head"><strong>{item.title}</strong><Badge status={item.status}/></span><span className="muted">{item.detail}</span>{linked && <span className="quote-caption">“{item.quote}”</span>}</>;
-            return linked ? <button key={item.id} className={"requirement " + (selectedId===item.id?"selected":"")} data-quote="" type="button" onClick={()=>setSelectedId(item.id)} aria-controls="source-text" aria-pressed={selectedId===item.id}>{body}</button> : <div key={item.id} className="requirement">{body}</div>;
+            return <div key={item.id} className="requirement-card">
+              {linked ? <button className={"requirement " + (selectedId===item.id?"selected":"")} data-quote="" type="button" onClick={()=>setSelectedId(item.id)} aria-controls="source-text" aria-pressed={selectedId===item.id}>{body}</button> : <div className="requirement">{body}</div>}
+              <RequirementDecision item={item} disabled={!backendOnline} onResolve={onResolve}/>
+            </div>;
           }) : <p className="empty">No requirements with this status.</p>}
-          {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} onChange={()=>onToggle(item.id)}/>{item.detail}</label>)}</div>}
+          {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3><p className="muted">{project.source === "backend" ? "Saved to the project database across browsers and devices." : "Demo checklist — saved only in this browser."}</p>{deliverables.map(item=><label key={item.id}><input type="checkbox" disabled={checklistBusy || (project.source === "backend" && !backendOnline)} checked={version.checked?.includes(item.id) ?? false} onChange={()=>void toggleDeliverable(item.id)}/>{item.detail}</label>)}</div>}
+          {checklistError && <p className="form-error" role="alert">{checklistError}</p>}
         </div>
       </section>}
       {tab==="brief" && <section className="panel">
         <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
-        <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" value={brief} onChange={event=>setBrief(event.target.value)}/></div>
-          <div className="actions"><Button kind="primary" icon="check" onClick={()=>onSaveBrief(brief)}>Save brief</Button><Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button><Button icon="file" onClick={()=>downloadMarkdown(`${project.name.toLowerCase().replace(/[^a-z0-9]+/g,"-") || "brief"}-v${index+1}.md`,brief)}>Export .md</Button></div>
+        <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" disabled={savingBrief} value={brief} onChange={event=>setBrief(event.target.value)}/></div>
+          <p className="muted">The workspace section between the briefready markers is synchronized from requirements and client replies. Keep free-form edits outside those markers.</p>
+          <div className="actions"><button type="button" className="btn primary" disabled={savingBrief} onClick={()=>void saveBrief()}>{savingBrief ? "Saving…" : "Save brief"}</button><Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button><Button icon="file" onClick={()=>downloadMarkdown(`${project.name.toLowerCase().replace(/[^a-z0-9]+/g,"-") || "brief"}-v${index+1}.md`,brief)}>Export .md</Button></div>
         </div>
       </section>}
       {tab==="questions" && <section className="panel">
         <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}</div></div>
         <div className="panel-body">{questions.length ? questions.map(item=><div className="question question-with-reply" key={`${item.id}-${item.questionId ?? "local"}-${item.question}`}>
-          <div className="question-heading"><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>
+          <div className="question-heading"><Badge status={item.priority ?? item.status}/><span>{item.question}</span><Badge status={item.status}/></div>
           <ClientReply
             storageKey={`briefready.reply.v1:${project.id}:${version.analysisId ?? index}:${item.questionId ?? item.id}:${item.question}`}
-            analysisId={version.analysisId} questionId={item.questionId} initialReply={item.reply} online={backendOnline}
+            analysisId={version.analysisId} questionId={item.questionId} questionDatabaseId={item.questionDatabaseId} initialReply={item.reply} online={backendOnline} onSaved={onWorkspaceChanged}
           />
         </div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}

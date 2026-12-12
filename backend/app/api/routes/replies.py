@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.ai.provider import GeminiProvider, LLMProviderError
 from app.db.database import get_db
-from app.models.entities import Question, QuestionReply
+from app.models.entities import Question, QuestionReply, RequestVersion
 from app.schemas.analysis import ReplyIn, ReplyOut
+from app.services.workspace_sync import sync_briefs
 
 router = APIRouter(prefix="/api/analyses", tags=["Client replies"])
 
@@ -31,6 +32,7 @@ def get_reply(analysis_id: str, question_code: str, db: Session = Depends(get_db
 @router.put("/{analysis_id}/questions/{question_code}/reply", response_model=ReplyOut)
 def save_reply(analysis_id: str, question_code: str, payload: ReplyIn, db: Session = Depends(get_db)):
     question = get_question(db, analysis_id, question_code)
+    db.query(RequestVersion).filter(RequestVersion.id == question.analysis.version_id).with_for_update().one()
     if not payload.content.strip():
         raise HTTPException(422, detail={"error": {"code": "EMPTY_REPLY", "message": "Paste a client reply first."}})
     reply = question.reply
@@ -41,6 +43,8 @@ def save_reply(analysis_id: str, question_code: str, payload: ReplyIn, db: Sessi
         reply.content = payload.content
         reply.status = "unchecked"
         reply.explanation = reply.source_quote = reply.follow_up = reply.model_name = reply.checked_at = None
+    db.flush()
+    sync_briefs(db, question.analysis)
     db.commit()
     db.refresh(reply)
     return reply_out(reply)
@@ -66,6 +70,7 @@ def check_reply(analysis_id: str, question_code: str, payload: ReplyIn, db: Sess
         raise HTTPException(502, detail={"error": {"code": "REPLY_CHECK_FAILED", "message": "Gemini could not check this reply. Your reply is saved; try again."}}) from exc
 
     # Do not apply a late response to text another tab has since edited.
+    db.query(RequestVersion).filter(RequestVersion.id == question.analysis.version_id).with_for_update().one()
     db.refresh(reply)
     if reply.content != content:
         raise HTTPException(409, detail={"error": {"code": "REPLY_CHANGED", "message": "The reply changed during checking. Check the latest reply again."}})
@@ -92,6 +97,8 @@ def check_reply(analysis_id: str, question_code: str, payload: ReplyIn, db: Sess
     if not changed:
         db.rollback()
         raise HTTPException(409, detail={"error": {"code": "REPLY_CHANGED", "message": "The reply changed during checking. Check the latest reply again."}})
+    db.expire(reply)
+    sync_briefs(db, question.analysis)
     db.commit()
     db.refresh(reply)
     return reply_out(reply)

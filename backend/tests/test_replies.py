@@ -32,8 +32,10 @@ class TestClientReplies(unittest.TestCase):
             analysis = Analysis(version=version, model_name="fixture", status="completed")
             requirement = Requirement(analysis=analysis, code="REQ-001", title="Launch date", category="deadline", status="missing", evidence_verified=False)
             question = Question(analysis=analysis, code="Q-001", requirement_code="REQ-001", question="What is the launch date?", priority="high")
-            brief = Brief(project=project, content="Edited brief must stay unchanged.")
-            db.add_all([project, requirement, question, brief])
+            db.add_all([project, requirement, question])
+            db.flush()
+            brief = Brief(project=project, version_id=version.id, content="Edited brief must stay unchanged.")
+            db.add(brief)
             db.commit()
             self.project_id, self.version_id, self.analysis_id = project.id, version.id, analysis.id
         self.path = f"/api/analyses/{self.analysis_id}/questions/Q-001/reply"
@@ -77,7 +79,9 @@ class TestClientReplies(unittest.TestCase):
         self.assertEqual(analysis["requirements"][0]["status"], "missing")
         project = self.client.get(f"/api/projects/{self.project_id}").json()
         self.assertEqual(project["versions"][0]["original_text"], "Build a portal. Launch date undecided.")
-        self.assertEqual(self.client.get(f"/api/projects/{self.project_id}/brief").json()["content"], "Edited brief must stay unchanged.")
+        brief = self.client.get(f"/api/projects/{self.project_id}/brief").json()["content"]
+        self.assertTrue(brief.startswith("Edited brief must stay unchanged."))
+        self.assertIn("Launch on 15 January 2027.", brief)
 
     def test_changed_reply_invalidates_previous_verdict(self):
         self.check()

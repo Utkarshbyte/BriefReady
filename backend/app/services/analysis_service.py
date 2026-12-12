@@ -9,6 +9,7 @@ from app.schemas.analysis import (
     QuestionOut,
     RequirementOut,
     ReplyOut,
+    RequirementEventOut,
 )
 from app.services.evidence_validator import validate_requirement_evidence
 
@@ -20,6 +21,7 @@ def build_response_from_db(analysis: Analysis, project_id: str) -> AnalysisRespo
         reqs_out.append(
             RequirementOut(
                 id=r.code,
+                database_id=r.id,
                 title=r.title,
                 category=r.category,  # type: ignore
                 status=r.status,      # type: ignore
@@ -27,12 +29,17 @@ def build_response_from_db(analysis: Analysis, project_id: str) -> AnalysisRespo
                 evidence_verified=r.evidence_verified,
                 evidence_spans=[EvidenceSpan(**s) for s in spans_data],
                 reason=r.reason,
+                decision_note=r.decision_note,
+                completed=r.completed,
+                resolved_at=r.resolved_at,
+                history=[RequirementEventOut.model_validate(e, from_attributes=True) for e in sorted(r.events, key=lambda e: e.created_at)],
             )
         )
 
     questions_out = [
         QuestionOut(
             id=q.code,
+            database_id=q.id,
             requirement_id=q.requirement_code,
             question=q.question,
             priority=q.priority,  # type: ignore
@@ -45,7 +52,7 @@ def build_response_from_db(analysis: Analysis, project_id: str) -> AnalysisRespo
     unclear = sum(1 for r in reqs_out if r.status == "unclear")
     missing = sum(1 for r in reqs_out if r.status == "missing")
     unverified_quotes = sum(
-        1 for r in reqs_out if r.status != "missing" and not r.evidence_verified
+        1 for r in reqs_out if r.status in ("confirmed", "unclear") and not r.evidence_verified and not r.decision_note
     )
 
     return AnalysisResponse(
@@ -59,9 +66,11 @@ def build_response_from_db(analysis: Analysis, project_id: str) -> AnalysisRespo
             unclear=unclear,
             missing=missing,
             unverified_quotes=unverified_quotes,
+            out_of_scope=sum(1 for r in reqs_out if r.status == "out_of_scope"),
         ),
         requirements=reqs_out,
         questions=questions_out,
+        readiness="draft" if not reqs_out else ("review" if unclear or missing else "ready"),
     )
 
 

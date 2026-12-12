@@ -6,7 +6,7 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost" });
-for (const key of ["window", "document", "localStorage", "HTMLElement", "HTMLTextAreaElement", "Event", "MouseEvent"])
+for (const key of ["window", "document", "localStorage", "HTMLElement", "HTMLTextAreaElement", "HTMLSelectElement", "Event", "MouseEvent"])
   Object.defineProperty(globalThis, key, { value: dom.window[key], configurable: true });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { act, createElement } = await import("react");
@@ -24,6 +24,18 @@ await build({
   } }],
 });
 const { ClientReply } = createRequire(import.meta.url)(`${temp}/component.cjs`);
+await build({
+  stdin: {
+    contents: 'export {Workspace} from "./components/views"; export {RequirementDecision} from "./components/RequirementDecision"; export {mapAnalysisToVersion, projectStatus, clientQuestions} from "./lib/review";',
+    resolveDir: new URL("..", import.meta.url).pathname, loader: "tsx",
+  },
+  outfile: `${temp}/workflow.cjs`, bundle: true, platform: "node", format: "cjs", jsx: "automatic", external: ["react", "react-dom"],
+  plugins: [{ name: "mock-api", setup(builder) {
+    builder.onResolve({ filter: /lib\/api$/ }, () => ({ path: "mock-api", namespace: "mock" }));
+    builder.onLoad({ filter: /.*/, namespace: "mock" }, () => ({ contents: 'export const api = globalThis.__clientReplyApi; export const API_BASE_URL = "http://localhost";' }));
+  } }],
+});
+const { Workspace, mapAnalysisToVersion, projectStatus, clientQuestions } = createRequire(import.meta.url)(`${temp}/workflow.cjs`);
 let root, container;
 const defaultProps = { storageKey: "reply:analysis-1:Q-001", analysisId: "analysis-1", questionId: "Q-001", online: true };
 const savedReply = content => ({ content, status: "answered", explanation: "The date is specified.", source_quote: content, follow_up: null, model_name: "mock", checked_at: "2026-12-12", updated_at: "2026-12-12" });
@@ -113,4 +125,91 @@ test("separate question keys do not share reply drafts", async () => {
   localStorage.setItem("another-question", "Unrelated reply");
   await render({ online: false });
   assert.equal(container.querySelector("textarea").value, "");
+});
+
+function analysisFixture(status = "missing", completed = false) {
+  return { analysis_id: "analysis-1", project_id: "project-1", version_id: "version-1", status: "completed",
+    summary: { confirmed: status === "confirmed" ? 1 : 0, unclear: 0, missing: status === "missing" ? 1 : 0, unverified_quotes: 0 },
+    requirements: [{ id: "REQ-001", database_id: "req-db-1", title: "Website pages", category: "feature", status,
+      evidence_verified: false, evidence_spans: [], source_quote: null, reason: "Page count missing.", completed,
+      decision_note: status === "confirmed" ? "Home, About and Contact agreed." : null, history: [] }],
+    questions: [{ id: "Q-001", database_id: "question-db-1", requirement_id: "REQ-001", question: "Which pages?", priority: "high" }],
+  };
+}
+
+function fixtureProject(analysis, brief = "Original editable brief") {
+  return { id: "project-1", name: "Test workspace", client: "Client request", tone: "lav", updated: "Today", source: "backend",
+    versions: [mapAnalysisToVersion("Build a website.", analysis, 1, { id: "brief-1", project_id: "project-1", version_id: "version-1", content: brief })] };
+}
+async function renderWorkspace(project, tab = "review", extra = {}) {
+  await act(async () => { root.render(createElement(Workspace, {
+    project, index: 0, tab, initialFilter: "all", backendOnline: true,
+    onTab() {}, onVersion() {}, onRevision() {}, onCompare() {}, onAudit() {}, onDelete() {}, onCopy() {},
+    onSaveBrief: async value => value, onToggle: async () => {}, onResolve: async () => {}, ...extra,
+  })); });
+}
+
+test("requirement resolution needs a note and refreshes readiness and brief", async () => {
+  let called = false;
+  const before = fixtureProject(analysisFixture());
+  await renderWorkspace(before, "review", { onResolve: async (id, patch) => {
+    called = true;
+    assert.equal(id, "req-db-1");
+    assert.equal(patch.status, "confirmed");
+    assert.equal(patch.decision_note, "Three pages agreed.");
+    await renderWorkspace(fixtureProject(analysisFixture("confirmed"), "Synchronized confirmed brief"));
+  } });
+  const save = [...container.querySelectorAll("button")].find(b => b.textContent === "Save decision");
+  assert.equal(save.disabled, true);
+  await type("Three pages agreed."); await click("Save decision");
+  assert.equal(called, true);
+  assert.equal(container.querySelector(".title-line .badge").textContent, "Ready");
+  assert.match(container.textContent, /Home, About and Contact agreed/);
+});
+
+test("database checklist state hydrates and failed changes keep the existing value", async () => {
+  const project = fixtureProject(analysisFixture("confirmed", true));
+  await renderWorkspace(project, "review", { onToggle: async () => { throw new Error("Database unavailable"); } });
+  const checkbox = container.querySelector('.checklist input[type="checkbox"]');
+  assert.equal(checkbox.checked, true);
+  await act(async () => checkbox.click());
+  assert.equal(checkbox.checked, true);
+  assert.match(container.querySelector('[role="alert"]').textContent, /Database unavailable/);
+});
+
+test("out of scope counts as resolved and is excluded from deliverables", async () => {
+  const project = fixtureProject(analysisFixture("out_of_scope"));
+  assert.equal(projectStatus(project.versions[0]), "ready");
+  await renderWorkspace(project);
+  assert.equal(container.querySelector(".checklist"), null);
+  assert.equal(container.querySelector(".title-line .badge").textContent, "Ready");
+});
+
+test("every generated question is retained even when two questions reference one requirement", async () => {
+  const analysis = analysisFixture();
+  analysis.questions.push({ ...analysis.questions[0], id: "Q-002", database_id: "question-db-2", question: "Who provides content?" });
+  const project = fixtureProject(analysis);
+  assert.equal(clientQuestions(project.versions[0]).length, 2);
+  await renderWorkspace(project, "questions");
+  assert.equal(container.querySelectorAll(".client-reply textarea").length, 2);
+});
+
+test("server scope updates refresh a clean brief without overwriting unsaved user edits", async () => {
+  await renderWorkspace(fixtureProject(analysisFixture()), "brief");
+  await renderWorkspace(fixtureProject(analysisFixture("confirmed"), "Fresh server scope"), "brief");
+  assert.equal(container.querySelector("#brief-editor").value, "Fresh server scope");
+  await type("Unsaved user notes");
+  await renderWorkspace(fixtureProject(analysisFixture("confirmed", true), "Newer checklist snapshot"), "brief");
+  assert.equal(container.querySelector("#brief-editor").value, "Unsaved user notes");
+});
+
+test("save client answer uses the requested question PATCH API and refreshes the workspace", async () => {
+  let refreshed = false;
+  mockApi.saveQuestionReply = async (id, content) => {
+    assert.equal(id, "question-db-1");
+    return { reply: { ...savedReply(content), status: "unchecked" } };
+  };
+  await render({ questionDatabaseId: "question-db-1", onSaved: async () => { refreshed = true; } });
+  await type("Home, About and Contact."); await click("Save reply");
+  assert.equal(refreshed, true);
 });

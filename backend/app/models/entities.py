@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.orm import relationship
 from app.db.database import Base
 
@@ -62,8 +62,28 @@ class Requirement(Base):
     evidence_verified = Column(Boolean, nullable=False, default=False)
     evidence_spans_json = Column(Text, nullable=False, default="[]")
     reason = Column(Text, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    completed = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    resolved_at = Column(DateTime, nullable=True)
 
     analysis = relationship("Analysis", back_populates="requirements")
+    events = relationship("RequirementEvent", back_populates="requirement", cascade="all, delete-orphan")
+
+
+class RequirementEvent(Base):
+    __tablename__ = "requirement_events"
+
+    id = Column(String, primary_key=True, default=lambda: generate_id("evt"))
+    requirement_id = Column(String, ForeignKey("requirements.id"), nullable=False)
+    previous_status = Column(String, nullable=False)
+    status = Column(String, nullable=False)
+    previous_note = Column(Text, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    previous_completed = Column(Boolean, nullable=False)
+    completed = Column(Boolean, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    requirement = relationship("Requirement", back_populates="events")
 
 
 class Question(Base):

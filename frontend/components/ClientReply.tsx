@@ -11,12 +11,14 @@ const statusLabels: Record<BackendReply["status"], string> = {
   conflicting: "Conflicting",
 };
 
-export function ClientReply({ storageKey, analysisId, questionId, initialReply, online }: {
+export function ClientReply({ storageKey, analysisId, questionId, questionDatabaseId, initialReply, online, onSaved }: {
   storageKey: string;
   analysisId?: string;
   questionId?: string;
+  questionDatabaseId?: string;
   initialReply?: BackendReply | null;
   online: boolean;
+  onSaved?: () => Promise<void>;
 }) {
   const id = useId();
   const [content, setContent] = useState(initialReply?.content ?? "");
@@ -70,11 +72,15 @@ export function ClientReply({ storageKey, analysisId, questionId, initialReply, 
     try {
       const saved = check
         ? await api.checkReply(analysisId, questionId, content)
-        : await api.saveReply(analysisId, questionId, content);
+        : questionDatabaseId ? (await api.saveQuestionReply(questionDatabaseId, content)).reply! : await api.saveReply(analysisId, questionId, content);
       setAssessment(saved);
       setNotice(check ? "Reply checked. Review Gemini’s assessment below." : "Reply saved. Check with Gemini to assess it.");
       // The server is now the source for this saved reply on future visits.
       try { localStorage.removeItem(storageKey); } catch { setStorageError(true); }
+      if (onSaved) {
+        try { await onSaved(); }
+        catch { setError("Reply saved, but the workspace could not refresh. Reload to see the latest brief."); }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save or check the reply. Your text is kept here; try again.");
     } finally { setBusy(null); }
