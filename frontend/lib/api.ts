@@ -4,11 +4,11 @@ export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
     if (host === "localhost" || host === "127.0.0.1") {
-      return "http://127.0.0.1:8000";
+      return `http://${host}:8000`;
     }
     return "";
   }
-  return "http://127.0.0.1:8000";
+  return "http://localhost:8000";
 }
 
 export const API_BASE_URL = getApiBaseUrl();
@@ -145,6 +145,18 @@ export interface BackendDiagnostics {
   };
 }
 
+export interface BackendUserOut {
+  id: string;
+  email: string;
+  created_at: string;
+}
+
+export interface BackendAuthResponse {
+  user: BackendUserOut;
+  access_token: string;
+  token_type: string;
+}
+
 export interface BackendGeminiTestResult {
   ok: boolean;
   model: string;
@@ -165,13 +177,21 @@ export class ApiError extends Error {
   }
 }
 
+let memoryAccessToken: string | null = null;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (memoryAccessToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${memoryAccessToken}`;
+  }
+
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
+    credentials: "include",
+    headers,
   });
 
   if (!response.ok) {
@@ -179,9 +199,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let code: string | undefined;
     try {
       const body = await response.json();
-      const err = body?.detail?.error ?? body?.error;
-      if (err?.message) message = err.message;
-      if (err?.code) code = err.code;
+      if (typeof body?.detail === "string") {
+        message = body.detail;
+      } else if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+        message = String(body.detail[0].msg);
+      } else {
+        const err = body?.detail?.error ?? body?.error;
+        if (err?.message) message = err.message;
+        if (err?.code) code = err.code;
+      }
     } catch {
       // Ignore JSON parse errors on error bodies.
     }
@@ -192,6 +218,38 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  async register(email: string, password: string): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
+  async login(email: string, password: string): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request<{ logged_out: boolean }>("/api/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      memoryAccessToken = null;
+    }
+  },
+
+  getMe(): Promise<BackendUserOut> {
+    return request<BackendUserOut>("/api/auth/me");
+  },
+
   async checkHealth(): Promise<boolean> {
     try {
       const res = await fetch(`${getApiBaseUrl()}/health`);

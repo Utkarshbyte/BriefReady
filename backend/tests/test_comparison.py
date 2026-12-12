@@ -134,6 +134,12 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
 
         app.dependency_overrides[get_db] = override_get_db
         self.client = TestClient(app)
+        reg = self.client.post(
+            "/api/auth/register",
+            json={"email": "cmp-tester@example.com", "password": "strongpassword123"},
+        )
+        self.assertEqual(reg.status_code, 201, reg.text)
+        self.headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
     def tearDown(self) -> None:
         app.dependency_overrides.clear()
@@ -141,20 +147,21 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
         self.engine.dispose()
 
     def test_compare_versions_end_to_end_and_error_guards(self) -> None:
-        proj = self.client.post("/api/projects", json={"name": "Compare Portal"}).json()
-        other_proj = self.client.post("/api/projects", json={"name": "Other Portal"}).json()
+        proj = self.client.post("/api/projects", json={"name": "Compare Portal"}, headers=self.headers).json()
+        other_proj = self.client.post("/api/projects", json={"name": "Other Portal"}, headers=self.headers).json()
 
         v1_text = "Build a customer portal with email login and a contact form."
         v2_text = "Build a customer portal with email login, Google SSO, and an admin dashboard."
 
-        v1 = self.client.post(f"/api/projects/{proj['id']}/versions", json={"original_text": v1_text}).json()
-        v2 = self.client.post(f"/api/projects/{proj['id']}/versions", json={"original_text": v2_text}).json()
-        other_v = self.client.post(f"/api/projects/{other_proj['id']}/versions", json={"original_text": v1_text}).json()
+        v1 = self.client.post(f"/api/projects/{proj['id']}/versions", json={"original_text": v1_text}, headers=self.headers).json()
+        v2 = self.client.post(f"/api/projects/{proj['id']}/versions", json={"original_text": v2_text}, headers=self.headers).json()
+        other_v = self.client.post(f"/api/projects/{other_proj['id']}/versions", json={"original_text": v1_text}, headers=self.headers).json()
 
         # Cannot compare before versions are analyzed
         not_analyzed = self.client.post(
             f"/api/projects/{proj['id']}/comparisons",
             json={"old_version_id": v1["id"], "new_version_id": v2["id"]},
+            headers=self.headers,
         )
         self.assertEqual(not_analyzed.status_code, 400)
 
@@ -162,6 +169,7 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
         same_ver = self.client.post(
             f"/api/projects/{proj['id']}/comparisons",
             json={"old_version_id": v1["id"], "new_version_id": v1["id"]},
+            headers=self.headers,
         )
         self.assertEqual(same_ver.status_code, 400)
 
@@ -169,6 +177,7 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
         cross_proj = self.client.post(
             f"/api/projects/{proj['id']}/comparisons",
             json={"old_version_id": v1["id"], "new_version_id": other_v["id"]},
+            headers=self.headers,
         )
         self.assertEqual(cross_proj.status_code, 404)
 
@@ -219,10 +228,10 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
             analyze_inst.extract_requirements.side_effect = [v1_llm, v2_llm]
 
             self.assertEqual(
-                self.client.post(f"/api/versions/{v1['id']}/analyze", json={}).status_code, 200
+                self.client.post(f"/api/versions/{v1['id']}/analyze", json={}, headers=self.headers).status_code, 200
             )
             self.assertEqual(
-                self.client.post(f"/api/versions/{v2['id']}/analyze", json={}).status_code, 200
+                self.client.post(f"/api/versions/{v2['id']}/analyze", json={}, headers=self.headers).status_code, 200
             )
 
         with patch("app.services.scope_comparator.GeminiProvider") as MockCmpProvider:
@@ -248,6 +257,7 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
             cmp_res = self.client.post(
                 f"/api/projects/{proj['id']}/comparisons",
                 json={"old_version_id": v1["id"], "new_version_id": v2["id"], "use_llm": True},
+                headers=self.headers,
             )
 
         self.assertEqual(cmp_res.status_code, 200, cmp_res.text)
@@ -257,17 +267,17 @@ class TestComparisonAPIEndpoints(unittest.TestCase):
         self.assertEqual(data["summary"]["no_longer_mentioned"], 1)
 
         # GET by comparison_id and project comparisons list
-        fetched = self.client.get(f"/api/comparisons/{data['comparison_id']}")
+        fetched = self.client.get(f"/api/comparisons/{data['comparison_id']}", headers=self.headers)
         self.assertEqual(fetched.status_code, 200)
         self.assertEqual(fetched.json()["comparison_id"], data["comparison_id"])
 
-        listed = self.client.get(f"/api/projects/{proj['id']}/comparisons")
+        listed = self.client.get(f"/api/projects/{proj['id']}/comparisons", headers=self.headers)
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(len(listed.json()), 1)
 
         # Deleting project cascades comparisons
-        self.assertEqual(self.client.delete(f"/api/projects/{proj['id']}").status_code, 200)
-        self.assertEqual(self.client.get(f"/api/comparisons/{data['comparison_id']}").status_code, 404)
+        self.assertEqual(self.client.delete(f"/api/projects/{proj['id']}", headers=self.headers).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/comparisons/{data['comparison_id']}", headers=self.headers).status_code, 404)
 
 
 if __name__ == "__main__":

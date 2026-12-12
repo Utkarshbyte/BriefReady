@@ -6,3 +6,6 @@ google-genai
 python-dotenv
 psycopg[binary]
 psycopg2-binary
+bcrypt
+PyJWT
+cryptography

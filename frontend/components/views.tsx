@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { BriefForgeLoader } from "./BriefForgeLoader";
-import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult } from "../lib/api";
+import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult, type BackendUserOut } from "../lib/api";
 import {
   clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
   labels, mapBackendComparison, projectStatus, quoteRange, reviewStatuses, summary,
@@ -534,6 +534,130 @@ export function RequestForm({project,initialRequest="",backendOnline=false,onClo
     </div></form>
   </Modal>;
 }
+
+export function AuthCard({
+  onAuthenticated,
+  onSkipOffline,
+}: {
+  onAuthenticated: (user: BackendUserOut) => Promise<void> | void;
+  onSkipOffline?: () => void;
+}) {
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setError("");
+    setPending(true);
+    try {
+      const res =
+        mode === "register"
+          ? await api.register(email.trim(), password)
+          : await api.login(email.trim(), password);
+      await onAuthenticated(res.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Authentication failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="auth-stage" aria-labelledby="auth-title">
+      <div className="panel auth-card">
+        <div className="panel-head">
+          <div>
+            <div className="eyebrow"><Icon name="scope" /> Private encrypted workspace</div>
+            <h1 id="auth-title">{mode === "login" ? "Sign in to BriefReady" : "Create your workspace"}</h1>
+            <p>
+              {mode === "login"
+                ? "Access your isolated client requests, analyses, and encrypted briefs."
+                : "Client requests and briefs are isolated to your account and encrypted at rest."}
+            </p>
+          </div>
+        </div>
+        <div className="panel-body">
+          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              className={"filter" + (mode === "login" ? " active" : "")}
+              onClick={() => {
+                setMode("login");
+                setError("");
+              }}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={"filter" + (mode === "register" ? " active" : "")}
+              onClick={() => {
+                setMode("register");
+                setError("");
+              }}
+            >
+              Create account
+            </button>
+          </div>
+          <form onSubmit={handleSubmit}>
+            <div className="field">
+              <label htmlFor="auth-email">Work email</label>
+              <input
+                id="auth-email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@studio.com"
+                value={email}
+                onChange={event => setEmail(event.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="auth-password">Password</label>
+              <input
+                id="auth-password"
+                type="password"
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
+                placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+                minLength={mode === "register" ? 8 : 1}
+                maxLength={72}
+                required
+              />
+            </div>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="actions">
+              <button type="submit" className="btn primary" disabled={pending}>
+                {pending
+                  ? mode === "register"
+                    ? "Creating account…"
+                    : "Signing in…"
+                  : mode === "register"
+                    ? "Create account"
+                    : "Sign in"}
+              </button>
+              {onSkipOffline && (
+                <button type="button" className="btn subtle" onClick={onSkipOffline} disabled={pending}>
+                  Preview sample offline
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 
 export function SettingsView({
   backendOnline,

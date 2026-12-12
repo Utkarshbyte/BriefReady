@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Audit, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
+import { Audit, AuthCard, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
-import { api } from "../lib/api";
+import { ApiError, api, type BackendUserOut } from "../lib/api";
 import { samples } from "../lib/samples";
 import {
   addAndAnalyzeBackendRevision,
@@ -65,6 +65,9 @@ async function copy(value: string) {
 export function BriefReady() {
   const [projects, setProjects] = useState<Project[]>(samples);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
+  const [currentUser, setCurrentUser] = useState<BackendUserOut | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [offlinePreview, setOfflinePreview] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [projectId, setProjectId] = useState(samples[0].id);
   const [version, setVersion] = useState(0);
@@ -92,8 +95,14 @@ export function BriefReady() {
       const healthy = await api.checkHealth();
       if (!active) return;
       setBackendOnline(healthy);
-      if (!healthy) return;
+      if (!healthy) {
+        setAuthChecked(true);
+        return;
+      }
       try {
+        const user = await api.getMe();
+        if (!active) return;
+        setCurrentUser(user);
         const remoteProjects = await hydrateBackendProjects();
         if (!active) return;
         const localOnly = localProjects.filter(p => p.source !== "backend");
@@ -102,7 +111,9 @@ export function BriefReady() {
           setProjectId(remoteProjects[0].id);
         }
       } catch {
-        // Keep local projects if hydration fails.
+        // Not signed in yet; AuthCard will prompt login when backend is online.
+      } finally {
+        if (active) setAuthChecked(true);
       }
     })();
 
@@ -173,18 +184,71 @@ export function BriefReady() {
     navigate("compare", selected);
   }
 
+  async function handleAuthenticated(user: BackendUserOut) {
+    setCurrentUser(user);
+    setOfflinePreview(false);
+    const localOnly = readProjects().filter(p => p.source !== "backend");
+    try {
+      const remoteProjects = await hydrateBackendProjects();
+      const merged = [...remoteProjects, ...localOnly];
+      setProjects(merged);
+      if (remoteProjects.length > 0) {
+        setProjectId(remoteProjects[0].id);
+      } else if (merged.length > 0) {
+        setProjectId(merged[0].id);
+      }
+      setVersion(0);
+      setView("dashboard");
+      announce(`Signed in as ${user.email}.`);
+    } catch {
+      setProjects(localOnly.length ? localOnly : samples);
+    }
+  }
+
+  async function handleLogout() {
+    await api.logout();
+    setCurrentUser(null);
+    setOfflinePreview(false);
+    const localOnly = readProjects().filter(p => p.source !== "backend");
+    const reset = localOnly.length ? localOnly : samples;
+    setProjects(reset);
+    setProjectId(reset[0].id);
+    setVersion(0);
+    setView("dashboard");
+    announce("Signed out.");
+  }
+
+  function handleAuthError(err: unknown): boolean {
+    if (err instanceof ApiError && err.status === 401) {
+      setCurrentUser(null);
+      setOfflinePreview(false);
+      announce("Session expired. Please sign in again.");
+      return true;
+    }
+    return false;
+  }
+
   async function submit(source: string, name: string) {
     const revision = dialog === "revision";
+    const useBackend = Boolean(backendOnline && currentUser && (!revision || project.source === "backend"));
 
-    if (backendOnline && (!revision || project.source === "backend")) {
-      const next = revision
-        ? await addAndAnalyzeBackendRevision(project.id, source)
-        : await createAndAnalyzeBackendProject(name, source);
-      const updated = revision ? projects.map(item => (item.id === next.id ? next : item)) : [next, ...projects];
-      commit(updated, revision ? "Revision analyzed with Gemini." : "Project created & analyzed with Gemini.");
-      setDialog(null);
-      navigate(revision && view === "compare" ? "compare" : "workspace", next);
-      return;
+    if (useBackend) {
+      try {
+        const next = revision
+          ? await addAndAnalyzeBackendRevision(project.id, source)
+          : await createAndAnalyzeBackendProject(name, source);
+        const updated = revision ? projects.map(item => (item.id === next.id ? next : item)) : [next, ...projects];
+        commit(updated, revision ? "Revision analyzed with Gemini." : "Project created & analyzed with Gemini.");
+        setDialog(null);
+        navigate(revision && view === "compare" ? "compare" : "workspace", next);
+        return;
+      } catch (err) {
+        if (handleAuthError(err)) {
+          setDialog(null);
+          return;
+        }
+        throw err;
+      }
     }
 
     const snapshot = await reviewProvider.review(source);
@@ -207,7 +271,7 @@ export function BriefReady() {
 
   async function handleSaveBrief(value: string) {
     const snapshot = project.versions[version];
-    if (project.source === "backend" && backendOnline) {
+    if (project.source === "backend" && backendOnline && currentUser) {
       try {
         let briefId = snapshot?.briefId;
         if (!briefId) {
@@ -221,6 +285,7 @@ export function BriefReady() {
         );
         return;
       } catch (err) {
+        if (handleAuthError(err)) return;
         announce(err instanceof Error ? err.message : "Could not save brief to backend.");
         return;
       }
@@ -230,7 +295,7 @@ export function BriefReady() {
 
   async function handleRegenerateQuestions() {
     const snapshot = project.versions[version];
-    if (project.source !== "backend" || !snapshot?.analysisId) return;
+    if (project.source !== "backend" || !snapshot?.analysisId || !currentUser) return;
     try {
       const updatedQuestions = await api.regenerateQuestions(snapshot.analysisId);
       const byReqId = new Map(updatedQuestions.map(q => [q.requirement_id, q]));
@@ -245,6 +310,7 @@ export function BriefReady() {
         "Clarification questions regenerated.",
       );
     } catch (err) {
+      if (handleAuthError(err)) return;
       announce(err instanceof Error ? err.message : "Could not regenerate questions.");
     }
   }
@@ -272,22 +338,29 @@ export function BriefReady() {
       announce("Start FastAPI backend to analyze with Gemini.");
       return;
     }
+    if (!currentUser) {
+      setOfflinePreview(false);
+      announce("Sign in to analyze and save projects to your encrypted workspace.");
+      return;
+    }
     try {
       const analyzed = await analyzeSampleProjectWithGemini(target);
       const updated = [analyzed, ...projects.filter(item => item.id !== analyzed.id)];
       commit(updated, `Analyzed "${analyzed.name}" with Gemini.`);
       navigate("workspace", analyzed, analyzed.versions.length - 1);
     } catch (err) {
+      if (handleAuthError(err)) return;
       announce(err instanceof Error ? err.message : "Could not analyze sample with Gemini.");
     }
   }
 
   async function handleDeleteProject(target: Project) {
     if (!window.confirm(`Delete "${target.name}"?`)) return;
-    if (target.source === "backend" && backendOnline) {
+    if (target.source === "backend" && backendOnline && currentUser) {
       try {
         await api.deleteProject(target.id);
       } catch (err) {
+        if (handleAuthError(err)) return;
         announce(err instanceof Error ? err.message : "Could not delete project from backend.");
         return;
       }
@@ -363,6 +436,24 @@ export function BriefReady() {
               )}
             </div>
             <div className="header-tools">
+              {backendOnline && currentUser && (
+                <div className="account-pill">
+                  <span className="account-email" title={currentUser.email}>{currentUser.email}</span>
+                  <button type="button" className="btn subtle account-btn" onClick={handleLogout}>Sign out</button>
+                </div>
+              )}
+              {backendOnline && !currentUser && offlinePreview && (
+                <button
+                  type="button"
+                  className="btn subtle account-btn"
+                  onClick={() => {
+                    setOfflinePreview(false);
+                    if (view === "settings") setView("dashboard");
+                  }}
+                >
+                  Sign in
+                </button>
+              )}
               <div className="theme-picker">
                 <span className="theme-swatch" aria-hidden="true" />
                 <select aria-label="Color theme" value={theme} onChange={event => changeTheme(event.target.value)}>
@@ -375,6 +466,13 @@ export function BriefReady() {
             </div>
           </header>
           <main className="content">
+            {backendOnline && authChecked && !currentUser && !offlinePreview && view !== "settings" ? (
+              <AuthCard
+                onAuthenticated={handleAuthenticated}
+                onSkipOffline={() => setOfflinePreview(true)}
+              />
+            ) : (
+              <>
             {view === "dashboard" && (
               <Dashboard
                 projects={projects}
@@ -407,9 +505,9 @@ export function BriefReady() {
                 onCompare={compare}
                 onAudit={() => setDialog("audit")}
                 onDelete={() => handleDeleteProject(project)}
-                onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
+                onAnalyzeSample={project.source !== "backend" && backendOnline && currentUser ? () => handleAnalyzeSample(project) : undefined}
                 onSaveBrief={handleSaveBrief}
-                onRegenerateQuestions={project.source === "backend" && backendOnline ? handleRegenerateQuestions : undefined}
+                onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
                 onToggle={toggle}
                 onCopy={copyText}
               />
@@ -420,7 +518,7 @@ export function BriefReady() {
                 projects={projects}
                 from={range.from}
                 to={range.to}
-                backendOnline={Boolean(backendOnline)}
+                backendOnline={Boolean(backendOnline && currentUser)}
                 onRange={(from, to) => setRange({ from, to })}
                 onProject={item => navigate("compare", item)}
                 onOpen={() => navigate("workspace", project)}
@@ -433,6 +531,8 @@ export function BriefReady() {
                 onRecheckBackend={recheckBackend}
               />
             )}
+              </>
+            )}
           </main>
         </div>
       </div>
@@ -441,7 +541,7 @@ export function BriefReady() {
         <RequestForm
           project={dialog === "revision" ? project : undefined}
           initialRequest={dialog === "new" ? newRequest : ""}
-          backendOnline={Boolean(backendOnline)}
+          backendOnline={Boolean(backendOnline && currentUser)}
           onClose={() => setDialog(null)}
           onSubmit={submit}
         />

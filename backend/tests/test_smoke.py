@@ -30,8 +30,16 @@ def run_smoke_test() -> None:
     health = client.get("/health")
     assert health.status_code == 200, f"Health check failed: {health.text}"
 
+    print("1b. Authenticating smoke test user...")
+    smoke_creds = {"email": "smoke-test@briefready.local", "password": "smoke-test-password-123"}
+    reg_res = client.post("/api/auth/register", json=smoke_creds)
+    if reg_res.status_code == 409:
+        reg_res = client.post("/api/auth/login", json=smoke_creds)
+    assert reg_res.status_code in (200, 201), f"Auth failed: {reg_res.text}"
+    headers = {"Authorization": f"Bearer {reg_res.json()['access_token']}"}
+
     print("2. Creating test project...")
-    proj_res = client.post("/api/projects", json={"name": "Smoke Test Portal"})
+    proj_res = client.post("/api/projects", json={"name": "Smoke Test Portal"}, headers=headers)
     assert proj_res.status_code == 200, f"Create project failed: {proj_res.text}"
     project_id = proj_res.json()["id"]
 
@@ -39,6 +47,7 @@ def run_smoke_test() -> None:
     ver_res = client.post(
         f"/api/projects/{project_id}/versions",
         json={"original_text": SAMPLE_CLIENT_TEXT},
+        headers=headers,
     )
     assert ver_res.status_code == 200, f"Create version failed: {ver_res.text}"
     version_id = ver_res.json()["id"]
@@ -47,12 +56,13 @@ def run_smoke_test() -> None:
     anl_res = client.post(
         f"/api/versions/{version_id}/analyze",
         json={"force_reanalysis": False},
+        headers=headers,
     )
     assert anl_res.status_code == 200, f"Analysis failed ({anl_res.status_code}): {anl_res.text}"
     data = anl_res.json()
 
     print("5. Verifying SQLite persistence via GET /analysis...")
-    reload_res = client.get(f"/api/versions/{version_id}/analysis")
+    reload_res = client.get(f"/api/versions/{version_id}/analysis", headers=headers)
     assert reload_res.status_code == 200, f"Reload failed: {reload_res.text}"
     assert reload_res.json()["analysis_id"] == data["analysis_id"]
 
@@ -94,23 +104,25 @@ def run_smoke_test() -> None:
     v2_res = client.post(
         f"/api/projects/{project_id}/versions",
         json={"original_text": SAMPLE_REVISED_TEXT},
+        headers=headers,
     )
     assert v2_res.status_code == 200, f"Create v2 failed: {v2_res.text}"
     v2_id = v2_res.json()["id"]
 
     print(f"6b. Analyzing v2 version {v2_id}...", flush=True)
-    v2_anl_res = client.post(f"/api/versions/{v2_id}/analyze", json={"force_reanalysis": False})
+    v2_anl_res = client.post(f"/api/versions/{v2_id}/analyze", json={"force_reanalysis": False}, headers=headers)
     assert v2_anl_res.status_code == 200, f"v2 analysis failed: {v2_anl_res.text}"
 
     print("6c. Running live Scope Comparison (v1 vs v2)...", flush=True)
     cmp_res = client.post(
         f"/api/projects/{project_id}/comparisons",
         json={"old_version_id": version_id, "new_version_id": v2_id, "use_llm": True},
+        headers=headers,
     )
     assert cmp_res.status_code == 200, f"Comparison failed ({cmp_res.status_code}): {cmp_res.text}"
     cmp_data = cmp_res.json()
 
-    reload_cmp = client.get(f"/api/comparisons/{cmp_data['comparison_id']}")
+    reload_cmp = client.get(f"/api/comparisons/{cmp_data['comparison_id']}", headers=headers)
     assert reload_cmp.status_code == 200, f"Comparison reload failed: {reload_cmp.text}"
     assert len(cmp_data["changes"]) >= 2, "Expected scope comparison changes."
 

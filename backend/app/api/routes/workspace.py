@@ -5,8 +5,9 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.ai.provider import GeminiProvider, LLMProviderError
+from app.api.routes.auth import get_current_user
 from app.db.database import get_db
-from app.models.entities import Analysis, Brief, Project, RequestVersion
+from app.models.entities import Analysis, Brief, Project, RequestVersion, User
 from app.schemas.analysis import (
     AnalysisResponse,
     AnalyzeRequestIn,
@@ -31,9 +32,73 @@ from app.services.brief_builder import build_markdown_brief
 router = APIRouter(prefix="/api", tags=["BriefReady Core"])
 
 
+def _get_owned_project(db: Session, project_id: str, user_id: str) -> Project:
+    project = (
+        db.query(Project)
+        .filter(Project.id == project_id, Project.user_id == user_id)
+        .first()
+    )
+    if not project:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
+        )
+    return project
+
+
+def _get_owned_version(db: Session, version_id: str, user_id: str) -> RequestVersion:
+    version = (
+        db.query(RequestVersion)
+        .join(Project, RequestVersion.project_id == Project.id)
+        .filter(RequestVersion.id == version_id, Project.user_id == user_id)
+        .first()
+    )
+    if not version:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "VERSION_NOT_FOUND", "message": "Request version not found."}},
+        )
+    return version
+
+
+def _get_owned_analysis(db: Session, analysis_id: str, user_id: str) -> Analysis:
+    analysis = (
+        db.query(Analysis)
+        .join(RequestVersion, Analysis.version_id == RequestVersion.id)
+        .join(Project, RequestVersion.project_id == Project.id)
+        .filter(Analysis.id == analysis_id, Project.user_id == user_id)
+        .first()
+    )
+    if not analysis:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "ANALYSIS_NOT_FOUND", "message": "Analysis not found."}},
+        )
+    return analysis
+
+
+def _get_owned_brief(db: Session, brief_id: str, user_id: str) -> Brief:
+    brief = (
+        db.query(Brief)
+        .join(Project, Brief.project_id == Project.id)
+        .filter(Brief.id == brief_id, Project.user_id == user_id)
+        .first()
+    )
+    if not brief:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "Brief not found."}},
+        )
+    return brief
+
+
 @router.post("/projects", response_model=ProjectOut)
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
-    project = Project(name=payload.name.strip())
+def create_project(
+    payload: ProjectCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = Project(name=payload.name.strip(), user_id=current_user.id)
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -41,19 +106,26 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/projects", response_model=list[ProjectOut])
-def list_projects(db: Session = Depends(get_db)):
-    projects = db.query(Project).order_by(Project.created_at.desc()).all()
+def list_projects(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    projects = (
+        db.query(Project)
+        .filter(Project.user_id == current_user.id)
+        .order_by(Project.created_at.desc())
+        .all()
+    )
     return [ProjectOut(id=p.id, name=p.name) for p in projects]
 
 
 @router.get("/projects/{project_id}", response_model=ProjectDetailOut)
-def get_project(project_id: str, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+def get_project(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
     ordered_versions = sorted(project.versions, key=lambda v: v.version_number)
     return ProjectDetailOut(
         id=project.id,
@@ -72,26 +144,24 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/projects/{project_id}", response_model=DeleteOut)
-def delete_project(project_id: str, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+def delete_project(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
     db.delete(project)
     db.commit()
     return DeleteOut(deleted=True, id=project_id)
 
 
 @router.get("/projects/{project_id}/versions", response_model=list[VersionOut])
-def list_versions(project_id: str, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+def list_versions(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
     ordered_versions = sorted(project.versions, key=lambda v: v.version_number)
     return [
         VersionOut(
@@ -106,14 +176,12 @@ def list_versions(project_id: str, db: Session = Depends(get_db)):
 
 @router.post("/projects/{project_id}/versions", response_model=VersionOut)
 def create_version(
-    project_id: str, payload: VersionCreate, db: Session = Depends(get_db)
+    project_id: str,
+    payload: VersionCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+    project = _get_owned_project(db, project_id, current_user.id)
 
     next_num = len(project.versions) + 1
     version = RequestVersion(
@@ -137,13 +205,9 @@ def analyze_version(
     version_id: str,
     payload: AnalyzeRequestIn = AnalyzeRequestIn(),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    version = db.query(RequestVersion).filter(RequestVersion.id == version_id).first()
-    if not version:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "VERSION_NOT_FOUND", "message": "Request version not found."}},
-        )
+    version = _get_owned_version(db, version_id, current_user.id)
 
     try:
         return run_version_analysis(
@@ -157,9 +221,13 @@ def analyze_version(
 
 
 @router.get("/versions/{version_id}/analysis", response_model=AnalysisResponse)
-def get_latest_analysis(version_id: str, db: Session = Depends(get_db)):
-    version = db.query(RequestVersion).filter(RequestVersion.id == version_id).first()
-    if not version or not version.analyses:
+def get_latest_analysis(
+    version_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    version = _get_owned_version(db, version_id, current_user.id)
+    if not version.analyses:
         raise HTTPException(
             status_code=404,
             detail={"error": {"code": "VERSION_NOT_FOUND", "message": "No analysis found for this version."}},
@@ -169,13 +237,12 @@ def get_latest_analysis(version_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/analyses/{analysis_id}/questions", response_model=list[QuestionOut])
-def generate_clarification_questions(analysis_id: str, db: Session = Depends(get_db)):
-    analysis = db.query(Analysis).filter(Analysis.id == analysis_id).first()
-    if not analysis:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "ANALYSIS_NOT_FOUND", "message": "Analysis not found."}},
-        )
+def generate_clarification_questions(
+    analysis_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    analysis = _get_owned_analysis(db, analysis_id, current_user.id)
     try:
         return regenerate_analysis_questions(db, analysis)
     except LLMProviderError as exc:
@@ -190,13 +257,9 @@ def generate_project_brief(
     project_id: str,
     payload: BriefGenerateIn = BriefGenerateIn(),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+    project = _get_owned_project(db, project_id, current_user.id)
 
     if payload.version_id:
         version = (
@@ -237,13 +300,12 @@ def generate_project_brief(
 
 
 @router.get("/projects/{project_id}/brief", response_model=BriefOut)
-def get_latest_project_brief(project_id: str, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
-        )
+def get_latest_project_brief(
+    project_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
     if not project.briefs:
         raise HTTPException(
             status_code=404,
@@ -260,13 +322,13 @@ def get_latest_project_brief(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/briefs/{brief_id}", response_model=BriefOut)
-def update_brief(brief_id: str, payload: BriefUpdateIn, db: Session = Depends(get_db)):
-    brief = db.query(Brief).filter(Brief.id == brief_id).first()
-    if not brief:
-        raise HTTPException(
-            status_code=404,
-            detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "Brief not found."}},
-        )
+def update_brief(
+    brief_id: str,
+    payload: BriefUpdateIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    brief = _get_owned_brief(db, brief_id, current_user.id)
     brief.content = payload.content
     db.commit()
     db.refresh(brief)
@@ -321,7 +383,7 @@ def get_diagnostics(db: Session = Depends(get_db)):
 
 
 @router.post("/diagnostics/gemini")
-def test_gemini_connection():
+def test_gemini_connection(current_user: User = Depends(get_current_user)):
     started = time.perf_counter()
     try:
         provider = GeminiProvider()
