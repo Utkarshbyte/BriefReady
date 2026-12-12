@@ -489,10 +489,11 @@ export function Audit({project,index,onClose}:{project:Project;index:number;onCl
   </Modal>;
 }
 
-export function RequestForm({project,initialRequest="",backendOnline=false,onClose,onSubmit}:{
+export function RequestForm({project,initialRequest="",backendOnline=false,isAuthenticated=false,onClose,onSubmit}:{
   project?:Project;
   initialRequest?:string;
   backendOnline?:boolean;
+  isAuthenticated?:boolean;
   onClose:()=>void;
   onSubmit:(source:string,name:string)=>Promise<void>;
 }) {
@@ -527,7 +528,13 @@ export function RequestForm({project,initialRequest="",backendOnline=false,onClo
     <form onSubmit={submit}><div className="panel-body">
       {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
       <div className="field"><label htmlFor="request">Client request</label><textarea id="request" name="request" defaultValue={initialRequest} placeholder="Paste the client’s wording here…" required maxLength={10000}/></div>
-      <p className="form-note">{backendOnline && (!project || project.source === "backend") ? "Requests are analyzed by FastAPI + Gemini and saved to the database." : "Offline demo requests are reviewed locally and kept in this browser."}</p>
+      <p className="form-note">
+        {backendOnline && isAuthenticated && (!project || project.source === "backend")
+          ? "Requests are analyzed by FastAPI + Gemini and saved to your encrypted workspace."
+          : backendOnline && !isAuthenticated
+            ? "Guest preview: reviewed locally in this browser. Use Log in, Sign up, or Demo (top right) for Gemini & encrypted storage."
+            : "Offline demo requests are reviewed locally and kept in this browser."}
+      </p>
       {pending && <BriefForgeLoader expectedSeconds={5} label="Analyzing with Gemini…" />}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="actions"><button type="button" className="btn subtle" onClick={close} disabled={pending}>Cancel</button><button type="submit" className="btn primary" disabled={pending}>{pending?"Analyzing…":project?"Save revision":"Create project"}</button></div>
@@ -535,14 +542,20 @@ export function RequestForm({project,initialRequest="",backendOnline=false,onClo
   </Modal>;
 }
 
-export function AuthCard({
+export function AuthModal({
+  initialMode = "login",
+  backendOnline,
   onAuthenticated,
-  onSkipOffline,
+  onDemoLogin,
+  onClose,
 }: {
+  initialMode?: "login" | "register";
+  backendOnline: boolean;
   onAuthenticated: (user: BackendUserOut) => Promise<void> | void;
-  onSkipOffline?: () => void;
+  onDemoLogin: () => Promise<void>;
+  onClose: () => void;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -551,6 +564,10 @@ export function AuthCard({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    if (!backendOnline) {
+      setError("FastAPI backend is offline. Start the backend server or explore the local sample.");
+      return;
+    }
     setError("");
     setPending(true);
     try {
@@ -559,6 +576,7 @@ export function AuthCard({
           ? await api.register(email.trim(), password)
           : await api.login(email.trim(), password);
       await onAuthenticated(res.user);
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
@@ -566,95 +584,104 @@ export function AuthCard({
     }
   }
 
+  async function handleDemo() {
+    if (pending) return;
+    setError("");
+    setPending(true);
+    try {
+      await onDemoLogin();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Demo login failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <section className="auth-stage" aria-labelledby="auth-title">
-      <div className="panel auth-card">
-        <div className="panel-head">
-          <div>
-            <div className="eyebrow"><Icon name="scope" /> Private encrypted workspace</div>
-            <h1 id="auth-title">{mode === "login" ? "Sign in to BriefReady" : "Create your workspace"}</h1>
-            <p>
-              {mode === "login"
-                ? "Access your isolated client requests, analyses, and encrypted briefs."
-                : "Client requests and briefs are isolated to your account and encrypted at rest."}
-            </p>
-          </div>
+    <Modal
+      title={mode === "login" ? "Log in to BriefReady" : "Create your workspace"}
+      subtitle="Private projects with encrypted client requests and briefs."
+      onClose={() => {
+        if (!pending) onClose();
+      }}
+    >
+      <div className="panel-body">
+        <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "login"}
+            className={"filter" + (mode === "login" ? " active" : "")}
+            onClick={() => {
+              setMode("login");
+              setError("");
+            }}
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "register"}
+            className={"filter" + (mode === "register" ? " active" : "")}
+            onClick={() => {
+              setMode("register");
+              setError("");
+            }}
+          >
+            Sign up
+          </button>
         </div>
-        <div className="panel-body">
-          <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              className={"filter" + (mode === "login" ? " active" : "")}
-              onClick={() => {
-                setMode("login");
-                setError("");
-              }}
-            >
-              Sign in
+        <form onSubmit={handleSubmit}>
+          <div className="field">
+            <label htmlFor="auth-email">Work email</label>
+            <input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@studio.com"
+              value={email}
+              onChange={event => setEmail(event.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              autoComplete={mode === "register" ? "new-password" : "current-password"}
+              placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              minLength={mode === "register" ? 8 : 1}
+              maxLength={72}
+              required
+            />
+          </div>
+          <p className="form-note">
+            Judging or testing? Use <strong>Demo account</strong> to sign in instantly as{" "}
+            <code>judge-demo@briefready.app</code> without creating an account.
+          </p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="actions">
+            <button type="button" className="btn subtle" onClick={handleDemo} disabled={pending}>
+              Demo account
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={"filter" + (mode === "register" ? " active" : "")}
-              onClick={() => {
-                setMode("register");
-                setError("");
-              }}
-            >
-              Create account
+            <button type="submit" className="btn primary" disabled={pending}>
+              {pending
+                ? mode === "register"
+                  ? "Signing up…"
+                  : "Logging in…"
+                : mode === "register"
+                  ? "Sign up"
+                  : "Log in"}
             </button>
           </div>
-          <form onSubmit={handleSubmit}>
-            <div className="field">
-              <label htmlFor="auth-email">Work email</label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@studio.com"
-                value={email}
-                onChange={event => setEmail(event.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="auth-password">Password</label>
-              <input
-                id="auth-password"
-                type="password"
-                autoComplete={mode === "register" ? "new-password" : "current-password"}
-                placeholder={mode === "register" ? "At least 8 characters" : "Enter your password"}
-                value={password}
-                onChange={event => setPassword(event.target.value)}
-                minLength={mode === "register" ? 8 : 1}
-                maxLength={72}
-                required
-              />
-            </div>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <div className="actions">
-              <button type="submit" className="btn primary" disabled={pending}>
-                {pending
-                  ? mode === "register"
-                    ? "Creating account…"
-                    : "Signing in…"
-                  : mode === "register"
-                    ? "Create account"
-                    : "Sign in"}
-              </button>
-              {onSkipOffline && (
-                <button type="button" className="btn subtle" onClick={onSkipOffline} disabled={pending}>
-                  Preview sample offline
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
+        </form>
       </div>
-    </section>
+    </Modal>
   );
 }
 

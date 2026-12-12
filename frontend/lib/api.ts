@@ -236,6 +236,14 @@ export const api = {
     return data;
   },
 
+  async demoLogin(): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/demo", {
+      method: "POST",
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
   async logout(): Promise<void> {
     try {
       await request<{ logged_out: boolean }>("/api/auth/logout", {

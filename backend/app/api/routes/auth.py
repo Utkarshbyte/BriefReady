@@ -16,6 +16,9 @@ from app.schemas.auth import AuthLoginIn, AuthRegisterIn, AuthResponse, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+DEMO_USER_EMAIL = "judge-demo@briefready.app"
+DEMO_USER_PASSWORD = "BriefReadyDemo!2026"
+
 
 def _set_session_cookie(response: Response, request: Request, token: str) -> None:
     is_https = bool(os.getenv("VERCEL")) or request.url.scheme == "https"
@@ -114,6 +117,31 @@ def login_user(
             status_code=401,
             detail={"error": {"code": "INVALID_CREDENTIALS", "message": "Invalid email or password."}},
         )
+
+    token = create_access_token(user.id, user.email)
+    _set_session_cookie(response, request, token)
+    return AuthResponse(
+        user=UserOut(id=user.id, email=user.email, created_at=user.created_at),
+        access_token=token,
+    )
+
+
+@router.post("/demo", response_model=AuthResponse)
+def demo_login(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Sign into a preconfigured demo account so judges can test without registering."""
+    user = db.query(User).filter(User.email == DEMO_USER_EMAIL).first()
+    if not user:
+        user = User(
+            email=DEMO_USER_EMAIL,
+            password_hash=hash_password(DEMO_USER_PASSWORD),
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
 
     token = create_access_token(user.id, user.email)
     _set_session_cookie(response, request, token)

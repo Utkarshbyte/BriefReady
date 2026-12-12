@@ -1250,6 +1250,13 @@
   margin-bottom: 16px;
 }
 
+.auth-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .account-pill {
   display: inline-flex;
   align-items: center;

@@ -97,6 +97,17 @@ class TestAuthIsolationAndEncryption(unittest.TestCase):
         self.assertEqual(good.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
 
+        # Demo login works idempotently without prior registration
+        self.client.cookies.clear()
+        demo_first = self.client.post("/api/auth/demo")
+        self.assertEqual(demo_first.status_code, 200, demo_first.text)
+        self.assertEqual(demo_first.json()["user"]["email"], "judge-demo@briefready.app")
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+
+        demo_second = self.client.post("/api/auth/demo")
+        self.assertEqual(demo_second.status_code, 200, demo_second.text)
+        self.assertEqual(demo_second.json()["user"]["id"], demo_first.json()["user"]["id"])
+
     def test_workspace_isolation_across_all_endpoints(self) -> None:
         user_a = self._register("alice@agency.com")
         headers_a = {"Authorization": f"Bearer {user_a['access_token']}"}

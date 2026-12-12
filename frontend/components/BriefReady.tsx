@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Audit, AuthCard, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
+import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
 import { ApiError, api, type BackendUserOut } from "../lib/api";
@@ -19,6 +19,7 @@ import type { Project, Version } from "../lib/review";
 
 type View = "dashboard" | "workspace" | "compare" | "settings";
 type Dialog = "new" | "revision" | "audit" | null;
+type AuthMode = "login" | "register" | null;
 
 const themes = [
   { id: "spacetime", label: "Spacetime Fabric" },
@@ -66,8 +67,8 @@ export function BriefReady() {
   const [projects, setProjects] = useState<Project[]>(samples);
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [currentUser, setCurrentUser] = useState<BackendUserOut | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [offlinePreview, setOfflinePreview] = useState(false);
+  const [authDialog, setAuthDialog] = useState<AuthMode>(null);
+  const [demoPending, setDemoPending] = useState(false);
   const [view, setView] = useState<View>("dashboard");
   const [projectId, setProjectId] = useState(samples[0].id);
   const [version, setVersion] = useState(0);
@@ -95,10 +96,7 @@ export function BriefReady() {
       const healthy = await api.checkHealth();
       if (!active) return;
       setBackendOnline(healthy);
-      if (!healthy) {
-        setAuthChecked(true);
-        return;
-      }
+      if (!healthy) return;
       try {
         const user = await api.getMe();
         if (!active) return;
@@ -111,9 +109,7 @@ export function BriefReady() {
           setProjectId(remoteProjects[0].id);
         }
       } catch {
-        // Not signed in yet; AuthCard will prompt login when backend is online.
-      } finally {
-        if (active) setAuthChecked(true);
+        // Not signed in yet; user can browse freely or use Log in / Sign up / Demo.
       }
     })();
 
@@ -184,9 +180,8 @@ export function BriefReady() {
     navigate("compare", selected);
   }
 
-  async function handleAuthenticated(user: BackendUserOut) {
+  async function handleAuthenticated(user: BackendUserOut, customNotice?: string) {
     setCurrentUser(user);
-    setOfflinePreview(false);
     const localOnly = readProjects().filter(p => p.source !== "backend");
     try {
       const remoteProjects = await hydrateBackendProjects();
@@ -198,17 +193,32 @@ export function BriefReady() {
         setProjectId(merged[0].id);
       }
       setVersion(0);
-      setView("dashboard");
-      announce(`Signed in as ${user.email}.`);
+      announce(customNotice ?? `Signed in as ${user.email}.`);
     } catch {
       setProjects(localOnly.length ? localOnly : samples);
+    }
+  }
+
+  async function handleDemoLogin() {
+    if (demoPending) return;
+    if (!backendOnline) {
+      announce("Demo preview active locally. Start FastAPI backend to test database encryption.");
+      return;
+    }
+    setDemoPending(true);
+    try {
+      const res = await api.demoLogin();
+      await handleAuthenticated(res.user, `Demo workspace active (${res.user.email}).`);
+    } catch (err) {
+      announce(err instanceof Error ? err.message : "Could not sign into demo account.");
+    } finally {
+      setDemoPending(false);
     }
   }
 
   async function handleLogout() {
     await api.logout();
     setCurrentUser(null);
-    setOfflinePreview(false);
     const localOnly = readProjects().filter(p => p.source !== "backend");
     const reset = localOnly.length ? localOnly : samples;
     setProjects(reset);
@@ -221,8 +231,8 @@ export function BriefReady() {
   function handleAuthError(err: unknown): boolean {
     if (err instanceof ApiError && err.status === 401) {
       setCurrentUser(null);
-      setOfflinePreview(false);
-      announce("Session expired. Please sign in again.");
+      setAuthDialog("login");
+      announce("Session expired. Please log in again.");
       return true;
     }
     return false;
@@ -339,8 +349,8 @@ export function BriefReady() {
       return;
     }
     if (!currentUser) {
-      setOfflinePreview(false);
-      announce("Sign in to analyze and save projects to your encrypted workspace.");
+      setAuthDialog("login");
+      announce("Log in or click Demo (top right) to analyze with Gemini and encrypt in DB.");
       return;
     }
     try {
@@ -436,23 +446,37 @@ export function BriefReady() {
               )}
             </div>
             <div className="header-tools">
-              {backendOnline && currentUser && (
+              {currentUser ? (
                 <div className="account-pill">
                   <span className="account-email" title={currentUser.email}>{currentUser.email}</span>
                   <button type="button" className="btn subtle account-btn" onClick={handleLogout}>Sign out</button>
                 </div>
-              )}
-              {backendOnline && !currentUser && offlinePreview && (
-                <button
-                  type="button"
-                  className="btn subtle account-btn"
-                  onClick={() => {
-                    setOfflinePreview(false);
-                    if (view === "settings") setView("dashboard");
-                  }}
-                >
-                  Sign in
-                </button>
+              ) : (
+                <div className="auth-header-actions">
+                  <button
+                    type="button"
+                    className="btn subtle account-btn"
+                    onClick={handleDemoLogin}
+                    disabled={demoPending}
+                    title="Instant login as judge-demo@briefready.app"
+                  >
+                    {demoPending ? "Signing in…" : "Demo"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn subtle account-btn"
+                    onClick={() => setAuthDialog("login")}
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary account-btn"
+                    onClick={() => setAuthDialog("register")}
+                  >
+                    Sign up
+                  </button>
+                </div>
               )}
               <div className="theme-picker">
                 <span className="theme-swatch" aria-hidden="true" />
@@ -466,13 +490,6 @@ export function BriefReady() {
             </div>
           </header>
           <main className="content">
-            {backendOnline && authChecked && !currentUser && !offlinePreview && view !== "settings" ? (
-              <AuthCard
-                onAuthenticated={handleAuthenticated}
-                onSkipOffline={() => setOfflinePreview(true)}
-              />
-            ) : (
-              <>
             {view === "dashboard" && (
               <Dashboard
                 projects={projects}
@@ -505,7 +522,7 @@ export function BriefReady() {
                 onCompare={compare}
                 onAudit={() => setDialog("audit")}
                 onDelete={() => handleDeleteProject(project)}
-                onAnalyzeSample={project.source !== "backend" && backendOnline && currentUser ? () => handleAnalyzeSample(project) : undefined}
+                onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
                 onSaveBrief={handleSaveBrief}
                 onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
                 onToggle={toggle}
@@ -531,8 +548,6 @@ export function BriefReady() {
                 onRecheckBackend={recheckBackend}
               />
             )}
-              </>
-            )}
           </main>
         </div>
       </div>
@@ -541,9 +556,20 @@ export function BriefReady() {
         <RequestForm
           project={dialog === "revision" ? project : undefined}
           initialRequest={dialog === "new" ? newRequest : ""}
-          backendOnline={Boolean(backendOnline && currentUser)}
+          backendOnline={Boolean(backendOnline)}
+          isAuthenticated={Boolean(currentUser)}
           onClose={() => setDialog(null)}
           onSubmit={submit}
+        />
+      )}
+      {authDialog && (
+        <AuthModal
+          key={authDialog}
+          initialMode={authDialog}
+          backendOnline={Boolean(backendOnline)}
+          onAuthenticated={handleAuthenticated}
+          onDemoLogin={handleDemoLogin}
+          onClose={() => setAuthDialog(null)}
         />
       )}
       <div className="toast" role="status" hidden={!message}>{message}</div>
