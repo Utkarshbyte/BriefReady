@@ -19,6 +19,17 @@ export function Badge({status,children}: {status:keyof typeof labels; children?:
 }
 
 export function Icon({name}: {name: string}) {
+  if (name === "share") {
+    return (
+      <span className="icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+          <polyline points="16 6 12 2 8 6" />
+          <line x1="12" y1="2" x2="12" y2="15" />
+        </svg>
+      </span>
+    );
+  }
   const signs: Record<string,string> = {dashboard:"▦",compare:"⇄",settings:"⚙",file:"▤",plus:"+",audit:"◈",check:"✓",clock:"◷",copy:"▢",scope:"◇",next:"›",close:"×",question:"?",star:"☆",pinned:"★"};
   return <span className="icon" aria-hidden="true">{signs[name]}</span>;
 }
@@ -393,7 +404,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions" data-tour="workspace-actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus" tourId="workspace-revision">Add revision</Button>{onShare && <Button onClick={onShare} icon="copy" tourId="workspace-share">Share</Button>}</div>
+      <div className="actions" data-tour="workspace-actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus" tourId="workspace-revision">Add revision</Button>{onShare && <Button onClick={onShare} icon="share" tourId="workspace-share">Share</Button>}</div>
     </div>
     {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
