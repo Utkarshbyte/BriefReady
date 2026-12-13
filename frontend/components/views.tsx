@@ -178,10 +178,6 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
     projectsSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   const pinnedCount = projects.filter(project => project.pinned).length;
-  const shortcuts = [
-    {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample(sample)},
-    {label:"Sample questions", icon:"question", tone:"teal", action:onQuestions},
-  ];
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
@@ -228,12 +224,6 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
       <Metric value={projects.length} label="Total projects" icon="scope" active={statusFilter==="all"} onClick={()=>pickMetric("all")}/>
       <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="review").length} label="Need review" icon="clock" tone="amber" active={statusFilter==="review"} onClick={()=>pickMetric("review")}/>
       <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="ready").length} label="Ready" icon="check" tone="teal" active={statusFilter==="ready"} onClick={()=>pickMetric("ready")}/>
-    </section>
-    <section className="shortcuts" aria-labelledby="shortcut-title">
-      <div className="section-head ruled-heading"><h2 id="shortcut-title">Sample</h2></div>
-      <div className="shortcut-grid two-cols">{shortcuts.map(shortcut=><button key={shortcut.label} className="shortcut" type="button" onClick={shortcut.action}>
-        <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
-      </button>)}</div>
     </section>
     <section ref={projectsSection} className="projects-full" data-tour="projects-section" aria-labelledby="projects-title">
       <div className="section-head ruled-heading">
