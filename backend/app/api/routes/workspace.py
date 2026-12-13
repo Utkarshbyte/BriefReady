@@ -5,7 +5,12 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.ai.provider import GeminiProvider, LLMProviderError
+from app.ai.provider import (
+    DEFAULT_GEMINI_FALLBACK_MODELS,
+    DEFAULT_GEMINI_MODEL,
+    GeminiProvider,
+    LLMProviderError,
+)
 from app.api.routes.auth import get_current_user
 from app.db.database import get_db
 from app.models.entities import Analysis, Brief, Project, RequestVersion, User
@@ -552,10 +557,10 @@ def get_diagnostics(db: Session = Depends(get_db)):
     key_configured = bool(
         api_key and api_key not in ("paste_your_actual_key_here", "your_gemini_api_key_here", "your_actual_gemini_api_key")
     )
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
     fallback_models = [
         m.strip()
-        for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-2.5-flash,gemini-4-hydrogen").split(",")
+        for m in os.getenv("GEMINI_FALLBACK_MODELS", DEFAULT_GEMINI_FALLBACK_MODELS).split(",")
         if m.strip()
     ]
 
@@ -595,7 +600,7 @@ def test_gemini_connection(current_user: User = Depends(get_current_user)):
         latency_ms = round((time.perf_counter() - started) * 1000)
         return {
             "ok": False,
-            "model": os.getenv("GEMINI_MODEL", "gemini-4-hydrogen"),
+            "model": os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
             "latency_ms": latency_ms,
             "error": str(exc),
         }

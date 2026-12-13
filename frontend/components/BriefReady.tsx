@@ -210,13 +210,14 @@ export function BriefReady() {
 
   async function handleDemoLogin() {
     if (demoPending) return;
-    if (!backendOnline) {
-      setView("dashboard");
-      announce("Demo workspace active in browser (sample projects loaded).");
-      return;
-    }
     setDemoPending(true);
     try {
+      const online = backendOnline || (await recheckBackend());
+      if (!online) {
+        setView("dashboard");
+        announce("Demo workspace active in browser (sample projects loaded).");
+        return;
+      }
       const res = await api.demoLogin();
       await handleAuthenticated(res.user, `Demo workspace active (${res.user.email}).`);
     } catch (err) {
@@ -250,7 +251,8 @@ export function BriefReady() {
 
   async function submit(source: string, name: string) {
     const revision = dialog === "revision";
-    const useBackend = Boolean(backendOnline && currentUser && (!revision || project.source === "backend"));
+    const canUseBackend = Boolean(currentUser && (!revision || project.source === "backend"));
+    const useBackend = canUseBackend && Boolean(backendOnline || (await recheckBackend()));
 
     if (useBackend) {
       try {
@@ -392,14 +394,16 @@ export function BriefReady() {
     });
   }
 
-  async function recheckBackend() {
+  async function recheckBackend(): Promise<boolean> {
     const healthy = await api.checkHealth();
     setBackendOnline(healthy);
+    return healthy;
   }
 
   async function handleAnalyzeSample(target: Project) {
-    if (!backendOnline) {
-      announce("Start FastAPI backend to analyze with Gemini.");
+    const online = backendOnline || (await recheckBackend());
+    if (!online) {
+      announce("FastAPI backend is unreachable. Check Settings for status.");
       return;
     }
     if (!currentUser) {
@@ -658,6 +662,7 @@ export function BriefReady() {
           key={authDialog}
           initialMode={authDialog}
           backendOnline={Boolean(backendOnline)}
+          onRecheckBackend={recheckBackend}
           onAuthenticated={handleAuthenticated}
           onDemoLogin={handleDemoLogin}
           onClose={() => setAuthDialog(null)}

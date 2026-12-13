@@ -688,12 +688,14 @@ export function RequestForm({project,initialRequest="",initialName="",backendOnl
 export function AuthModal({
   initialMode = "login",
   backendOnline,
+  onRecheckBackend,
   onAuthenticated,
   onDemoLogin,
   onClose,
 }: {
   initialMode?: "login" | "register";
   backendOnline: boolean;
+  onRecheckBackend?: () => Promise<boolean>;
   onAuthenticated: (user: BackendUserOut) => Promise<void> | void;
   onDemoLogin: () => Promise<void>;
   onClose: () => void;
@@ -707,13 +709,14 @@ export function AuthModal({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    if (!backendOnline) {
-      setError("FastAPI backend is offline. Start the backend server or explore the local sample.");
-      return;
-    }
     setError("");
     setPending(true);
     try {
+      const online = backendOnline || (onRecheckBackend ? await onRecheckBackend() : false);
+      if (!online) {
+        setError("FastAPI backend is offline. Start the backend server or explore the local sample.");
+        return;
+      }
       const res =
         mode === "register"
           ? await api.register(email.trim(), password)

@@ -39,6 +39,10 @@ FALLBACK_MARKERS = ("404", "NOT_FOUND")
 TModel = TypeVar("TModel", bound=BaseModel)
 
 
+DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_GEMINI_FALLBACK_MODELS = "gemini-2.5-flash,gemini-3.5-flash,gemini-4-hydrogen"
+
+
 class LLMProviderError(Exception):
     pass
 
@@ -49,10 +53,10 @@ class GeminiProvider:
         if not api_key or api_key in ("paste_your_actual_key_here", "your_gemini_api_key_here"):
             raise LLMProviderError("GEMINI_API_KEY is missing or not configured in .env")
 
-        self.model_name = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+        self.model_name = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
         fallback_raw = os.getenv(
             "GEMINI_FALLBACK_MODELS",
-            "gemini-2.5-flash,gemini-3.5-flash,gemini-4-hydrogen",
+            DEFAULT_GEMINI_FALLBACK_MODELS,
         )
         self.fallback_models = [m.strip() for m in fallback_raw.split(",") if m.strip() and m.strip() != self.model_name]
         self.last_used_model = self.model_name
