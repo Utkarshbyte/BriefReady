@@ -76,6 +76,7 @@ export function BriefReady() {
   const [authDialog, setAuthDialog] = useState<AuthMode>(null);
   const [demoPending, setDemoPending] = useState(false);
   const [tourActive, setTourActive] = useState(false);
+  const [tourCompleted, setTourCompleted] = useState(false);
   const [view, setView] = useState<View>("home");
   const [projectId, setProjectId] = useState(samples[0].id);
   const [version, setVersion] = useState(0);
@@ -127,6 +128,12 @@ export function BriefReady() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (view !== "home" && currentUser?.email === "judge-demo@briefready.app" && !tourCompleted) {
+      setTourActive(true);
+    }
+  }, [view, currentUser?.email, tourCompleted]);
 
   function changeTheme(value: string) {
     const choice = themes.find(item => item.id === value);
@@ -217,12 +224,14 @@ export function BriefReady() {
       const online = backendOnline || (await recheckBackend());
       if (!online) {
         setView("dashboard");
+        setTourCompleted(false);
         setTourActive(true);
         announce("Demo workspace active in browser (sample projects loaded).");
         return;
       }
       const res = await api.demoLogin();
       await handleAuthenticated(res.user, `Demo workspace active (${res.user.email}).`);
+      setTourCompleted(false);
       setTourActive(true);
     } catch (err) {
       announce(err instanceof Error ? err.message : "Could not sign into demo account.");
@@ -810,6 +819,7 @@ export function BriefReady() {
           },
         ] satisfies WalkthroughStep[]}
         onComplete={() => {
+          setTourCompleted(true);
           setTourActive(false);
           setTab("review");
           setView("dashboard");
