@@ -26,8 +26,7 @@ from app.services.analysis_service import (
     regenerate_analysis_questions,
     run_version_analysis,
 )
-from app.services.brief_builder import build_markdown_brief, merge_workspace_snapshot
-from app.services.workspace_sync import sync_briefs
+from app.services.brief_builder import build_markdown_brief
 
 router = APIRouter(prefix="/api", tags=["BriefReady Core"])
 
@@ -180,10 +179,7 @@ def generate_clarification_questions(analysis_id: str, db: Session = Depends(get
     if any(q.reply for q in analysis.questions):
         raise HTTPException(409, detail={"error": {"code": "QUESTIONS_HAVE_REPLIES", "message": "These questions have saved client replies. Add a request revision to generate new questions without losing them."}})
     try:
-        questions = regenerate_analysis_questions(db, analysis)
-        sync_briefs(db, analysis)
-        db.commit()
-        return questions
+        return regenerate_analysis_questions(db, analysis)
     except LLMProviderError as exc:
         raise HTTPException(
             status_code=502,
@@ -243,20 +239,19 @@ def generate_project_brief(
 
 
 @router.get("/projects/{project_id}/brief", response_model=BriefOut)
-def get_latest_project_brief(project_id: str, version_id: str | None = None, db: Session = Depends(get_db)):
+def get_latest_project_brief(project_id: str, db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(
             status_code=404,
             detail={"error": {"code": "PROJECT_NOT_FOUND", "message": "Project not found."}},
         )
-    candidates = [b for b in project.briefs if version_id is None or b.version_id == version_id]
-    if not candidates:
+    if not project.briefs:
         raise HTTPException(
             status_code=404,
             detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "No brief generated for this project yet."}},
         )
-    latest_brief = sorted(candidates, key=lambda b: b.updated_at)[-1]
+    latest_brief = sorted(project.briefs, key=lambda b: b.updated_at)[-1]
     return BriefOut(
         id=latest_brief.id,
         project_id=latest_brief.project_id,
@@ -274,13 +269,7 @@ def update_brief(brief_id: str, payload: BriefUpdateIn, db: Session = Depends(ge
             status_code=404,
             detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "Brief not found."}},
         )
-    version = db.query(RequestVersion).filter(RequestVersion.id == brief.version_id).with_for_update().first() if brief.version_id else None
-    if version and version.analyses:
-        latest = max(version.analyses, key=lambda a: a.created_at)
-        generated = build_markdown_brief(version.project.name, version.version_number, build_response_from_db(latest, version.project_id))
-        brief.content = merge_workspace_snapshot(payload.content, generated)
-    else:
-        brief.content = payload.content
+    brief.content = payload.content
     db.commit()
     db.refresh(brief)
     return BriefOut(

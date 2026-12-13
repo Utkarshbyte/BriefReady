@@ -2,8 +2,7 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
-ExtractedRequirementStatus = Literal["confirmed", "unclear", "missing"]
-RequirementStatus = Literal["confirmed", "unclear", "missing", "out_of_scope"]
+RequirementStatus = Literal["confirmed", "unclear", "missing"]
 RequirementCategory = Literal[
     "objective",
     "feature",
@@ -80,26 +79,8 @@ class EvidenceSpan(BaseModel):
     multiple_matches: bool = False
 
 
-class RequirementEventOut(BaseModel):
-    id: str
-    previous_status: RequirementStatus
-    status: RequirementStatus
-    previous_note: Optional[str] = None
-    decision_note: Optional[str] = None
-    previous_completed: bool
-    completed: bool
-    created_at: datetime
-
-
-class RequirementPatch(BaseModel):
-    status: Optional[RequirementStatus] = None
-    decision_note: Optional[str] = Field(default=None, max_length=5000)
-    completed: Optional[bool] = None
-
-
 class RequirementOut(BaseModel):
     id: str = Field(..., examples=["REQ-001"])
-    database_id: Optional[str] = None
     title: str
     category: RequirementCategory
     status: RequirementStatus
@@ -107,10 +88,6 @@ class RequirementOut(BaseModel):
     evidence_verified: bool
     evidence_spans: list[EvidenceSpan] = Field(default_factory=list)
     reason: Optional[str] = None
-    decision_note: Optional[str] = None
-    completed: bool = False
-    resolved_at: Optional[datetime] = None
-    history: list[RequirementEventOut] = Field(default_factory=list)
 
 
 ReplyStatus = Literal["unchecked", "answered", "partially_answered", "unanswered", "conflicting"]
@@ -140,7 +117,6 @@ class LLMReplyAssessment(BaseModel):
 
 class QuestionOut(BaseModel):
     id: str = Field(..., examples=["Q-001"])
-    database_id: Optional[str] = None
     requirement_id: str
     question: str
     priority: QuestionPriority
@@ -152,7 +128,6 @@ class AnalysisSummary(BaseModel):
     unclear: int
     missing: int
     unverified_quotes: int
-    out_of_scope: int = 0
 
 
 class AnalysisResponse(BaseModel):
@@ -164,12 +139,6 @@ class AnalysisResponse(BaseModel):
     summary: AnalysisSummary
     requirements: list[RequirementOut]
     questions: list[QuestionOut]
-    readiness: Literal["draft", "review", "ready"] = "draft"
-
-
-class WorkspaceUpdateOut(BaseModel):
-    analysis: AnalysisResponse
-    brief: BriefOut
 
 
 # --- Internal LLM Structured Output Schemas ---
@@ -181,7 +150,7 @@ class LLMRequirementItem(BaseModel):
     category: RequirementCategory = Field(
         description="Category of the requirement."
     )
-    status: ExtractedRequirementStatus = Field(
+    status: RequirementStatus = Field(
         description="confirmed if explicitly stated and clear; unclear if vague or contradictory; missing if omitted."
     )
     source_quote: Optional[str] = Field(
