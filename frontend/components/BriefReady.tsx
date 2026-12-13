@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, Workspace } from "./views";
+import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, ShareModal, Workspace } from "./views";
 import { LandingHome } from "./LandingHome";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
@@ -23,7 +23,7 @@ import {
 import type { Project, Version } from "../lib/review";
 
 type View = "home" | "dashboard" | "workspace" | "compare" | "settings";
-type Dialog = "new" | "revision" | "audit" | null;
+type Dialog = "new" | "revision" | "audit" | "share" | null;
 type AuthMode = "login" | "register" | null;
 
 const themes = [
@@ -613,6 +613,7 @@ export function BriefReady() {
                   onRevision={() => setDialog("revision")}
                   onCompare={compare}
                   onAudit={() => setDialog("audit")}
+                  onShare={project.source === "backend" && currentUser ? () => setDialog("share") : undefined}
                   onDelete={() => handleDeleteProject(project)}
                   onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
                   onSaveBrief={handleSaveBrief}
@@ -646,6 +647,13 @@ export function BriefReady() {
         </div>
       )}
       {dialog === "audit" && <Audit project={project} index={version} onClose={() => setDialog(null)} />}
+      {dialog === "share" && project.source === "backend" && (
+        <ShareModal
+          project={project}
+          onCopyUrl={url => void copyText(url, "Share link")}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {(dialog === "new" || dialog === "revision") && (
         <RequestForm
           project={dialog === "revision" ? project : undefined}

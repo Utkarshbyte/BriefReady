@@ -33,6 +33,7 @@ class Project(Base):
     versions = relationship("RequestVersion", back_populates="project", cascade="all, delete-orphan")
     briefs = relationship("Brief", back_populates="project", cascade="all, delete-orphan")
     comparisons = relationship("ScopeComparison", back_populates="project", cascade="all, delete-orphan")
+    share = relationship("ProjectShare", back_populates="project", uselist=False, cascade="all, delete-orphan")
 
 
 class RequestVersion(Base):
@@ -138,3 +139,15 @@ class ScopeChange(Base):
     impact_note = Column(Text, nullable=True)
 
     comparison = relationship("ScopeComparison", back_populates="changes")
+
+
+class ProjectShare(Base):
+    __tablename__ = "project_shares"
+
+    id = Column(String, primary_key=True, default=lambda: generate_id("shr"))
+    project_id = Column(String, ForeignKey("projects.id"), nullable=False, unique=True, index=True)
+    token = Column(String, nullable=False, unique=True, index=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    project = relationship("Project", back_populates="share")
