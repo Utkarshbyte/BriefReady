@@ -4,11 +4,15 @@
 
 ---
 
+## Intro(Homepage)
+
+https://github.com/user-attachments/assets/2f8e4325-a6e3-4f48-9d0c-0433ac6999df
+
+---
+
 ## Demo
 
-Watch BriefReady turn a client request into a reviewed brief, highlight source evidence, and compare revisions:
-
-https://github.com/user-attachments/assets/ff262745-c722-4cb3-b6fe-2f1b488125eb
+https://github.com/user-attachments/assets/92e13806-27ba-406c-af3f-5411eb45bc2c
 
 ---
 
