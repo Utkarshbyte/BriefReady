@@ -290,27 +290,39 @@ export default function PublicSharePage() {
                   </button>
                 ))}
               </div>
-              <div className="items">
-                {items.length ? (
-                  items.map(item => (
+              {items.length ? (
+                items.map(item => {
+                  const linked = Boolean(activeVersion && quoteRange(activeVersion, item) !== null);
+                  const body = (
+                    <>
+                      <span className="req-head">
+                        <strong>{item.title}</strong>
+                        <Badge status={item.status} />
+                      </span>
+                      <span className="muted">{item.detail}</span>
+                      {linked && <span className="quote-caption">“{item.quote}”</span>}
+                    </>
+                  );
+                  return linked ? (
                     <button
                       key={item.id}
                       type="button"
-                      className={"item " + (item.id === selectedId ? "selected" : "")}
+                      className={"requirement " + (selectedId === item.id ? "selected" : "")}
+                      data-quote=""
                       onClick={() => setSelectedId(item.id)}
+                      aria-pressed={selectedId === item.id}
                     >
-                      <div className="item-head">
-                        <strong>{item.title}</strong>
-                        <Badge status={item.status} />
-                      </div>
-                      <p>{item.detail}</p>
-                      {item.quote && <small>“{item.quote}”</small>}
+                      {body}
                     </button>
-                  ))
-                ) : (
-                  <p className="empty">No items in this category.</p>
-                )}
-              </div>
+                  ) : (
+                    <div key={item.id} className="requirement">
+                      {body}
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="empty">No items in this category.</p>
+              )}
             </div>
           </section>
 
@@ -368,17 +380,12 @@ export default function PublicSharePage() {
           </div>
           <div className="panel-body">
             {questions.length ? (
-              <div className="items">
-                {questions.map(q => (
-                  <div className="item" key={q.id}>
-                    <div className="item-head">
-                      <strong>{q.question}</strong>
-                      {q.priority && <Badge status={q.priority} />}
-                    </div>
-                    <p>{q.title}</p>
-                  </div>
-                ))}
-              </div>
+              questions.map(q => (
+                <div className="question" key={q.id}>
+                  <Badge status={q.priority ?? q.status} />
+                  <span>{q.question}</span>
+                </div>
+              ))
             ) : (
               <p className="empty">No open clarification questions for this version.</p>
             )}
