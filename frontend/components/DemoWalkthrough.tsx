@@ -92,6 +92,25 @@ export function DemoWalkthrough({
     };
   }, [active, stepIndex]);
 
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onComplete();
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        if (stepIndex >= stepsRef.current.length - 1) onComplete();
+        else setStepIndex(i => i + 1);
+      } else if (event.key === "ArrowLeft" && stepIndex > 0) {
+        event.preventDefault();
+        setStepIndex(i => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active, stepIndex, onComplete]);
+
   if (!active || !step) return null;
 
   const isLast = stepIndex === steps.length - 1;
@@ -186,25 +205,34 @@ export function DemoWalkthrough({
         <h3 id="tour-title">{step.title}</h3>
         <p>{step.description}</p>
         <div className="tour-actions">
-          {stepIndex > 0 && (
-            <button
-              type="button"
-              className="btn subtle"
-              onClick={() => setStepIndex(i => Math.max(0, i - 1))}
-            >
-              Back
-            </button>
-          )}
           <button
             type="button"
-            className="btn primary"
-            onClick={() => {
-              if (isLast) onComplete();
-              else setStepIndex(i => i + 1);
-            }}
+            className="btn subtle tour-skip"
+            onClick={onComplete}
           >
-            {isLast ? "Finish tour" : "Next"}
+            Skip tour
           </button>
+          <div className="tour-nav-btns">
+            {stepIndex > 0 && (
+              <button
+                type="button"
+                className="btn subtle"
+                onClick={() => setStepIndex(i => Math.max(0, i - 1))}
+              >
+                Back
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                if (isLast) onComplete();
+                else setStepIndex(i => i + 1);
+              }}
+            >
+              {isLast ? "Finish tour" : "Next"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

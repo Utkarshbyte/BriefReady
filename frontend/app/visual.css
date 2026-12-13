@@ -2137,7 +2137,18 @@
 
 .tour-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
   margin-top: 4px;
+}
+
+.tour-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-card-hero .tour-actions {
+  justify-content: space-between;
 }
