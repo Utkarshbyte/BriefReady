@@ -131,6 +131,12 @@ class TestAPIPipelineMocked(unittest.TestCase):
 
         app.dependency_overrides[get_db] = override_get_db
         self.client = TestClient(app)
+        reg = self.client.post(
+            "/api/auth/register",
+            json={"email": "unit-tester@example.com", "password": "strongpassword123"},
+        )
+        self.assertEqual(reg.status_code, 201, reg.text)
+        self.headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
 
     def tearDown(self) -> None:
         app.dependency_overrides.clear()
@@ -140,24 +146,33 @@ class TestAPIPipelineMocked(unittest.TestCase):
     def test_health_and_error_cases(self) -> None:
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(
-            self.client.post("/api/projects/proj_missing/versions", json={"original_text": "hello world"}).status_code,
+            self.client.post(
+                "/api/projects/proj_missing/versions",
+                json={"original_text": "hello world"},
+                headers=self.headers,
+            ).status_code,
             404,
         )
         self.assertEqual(
-            self.client.post("/api/versions/ver_missing/analyze", json={"force_reanalysis": False}).status_code,
+            self.client.post(
+                "/api/versions/ver_missing/analyze",
+                json={"force_reanalysis": False},
+                headers=self.headers,
+            ).status_code,
             404,
         )
         self.assertEqual(
-            self.client.get("/api/versions/ver_missing/analysis").status_code,
+            self.client.get("/api/versions/ver_missing/analysis", headers=self.headers).status_code,
             404,
         )
 
     def test_end_to_end_analysis_with_partial_validation(self) -> None:
         source_text = "Build a customer portal with email login. Dashboard should be super fast."
-        proj = self.client.post("/api/projects", json={"name": "Unit Portal"}).json()
+        proj = self.client.post("/api/projects", json={"name": "Unit Portal"}, headers=self.headers).json()
         ver = self.client.post(
             f"/api/projects/{proj['id']}/versions",
             json={"original_text": source_text},
+            headers=self.headers,
         ).json()
 
         mock_llm_output = LLMExtractionResult(
@@ -214,6 +229,7 @@ class TestAPIPipelineMocked(unittest.TestCase):
             res = self.client.post(
                 f"/api/versions/{ver['id']}/analyze",
                 json={"force_reanalysis": False},
+                headers=self.headers,
             )
             self.assertEqual(res.status_code, 200, res.text)
             data = res.json()
@@ -225,21 +241,21 @@ class TestAPIPipelineMocked(unittest.TestCase):
             self.assertEqual(len(data["questions"]), 2)
 
             # Cached GET should return the same analysis
-            cached = self.client.get(f"/api/versions/{ver['id']}/analysis")
+            cached = self.client.get(f"/api/versions/{ver['id']}/analysis", headers=self.headers)
             self.assertEqual(cached.status_code, 200)
             self.assertEqual(cached.json()["analysis_id"], data["analysis_id"])
 
             # Project detail + version list
-            proj_detail = self.client.get(f"/api/projects/{proj['id']}")
+            proj_detail = self.client.get(f"/api/projects/{proj['id']}", headers=self.headers)
             self.assertEqual(proj_detail.status_code, 200)
             self.assertEqual(len(proj_detail.json()["versions"]), 1)
 
-            versions = self.client.get(f"/api/projects/{proj['id']}/versions")
+            versions = self.client.get(f"/api/projects/{proj['id']}/versions", headers=self.headers)
             self.assertEqual(versions.status_code, 200)
             self.assertEqual(versions.json()[0]["id"], ver["id"])
 
             # Brief generation + edit (must not alter original request text)
-            brief_res = self.client.post(f"/api/projects/{proj['id']}/brief", json={})
+            brief_res = self.client.post(f"/api/projects/{proj['id']}/brief", json={}, headers=self.headers)
             self.assertEqual(brief_res.status_code, 200, brief_res.text)
             brief_data = brief_res.json()
             self.assertIn("Email login", brief_data["content"])
@@ -247,11 +263,12 @@ class TestAPIPipelineMocked(unittest.TestCase):
             patched = self.client.patch(
                 f"/api/briefs/{brief_data['id']}",
                 json={"content": "# Custom Edited Brief\nUpdated scope notes."},
+                headers=self.headers,
             )
             self.assertEqual(patched.status_code, 200, patched.text)
             self.assertEqual(patched.json()["content"], "# Custom Edited Brief\nUpdated scope notes.")
 
-            latest_brief = self.client.get(f"/api/projects/{proj['id']}/brief")
+            latest_brief = self.client.get(f"/api/projects/{proj['id']}/brief", headers=self.headers)
             self.assertEqual(latest_brief.status_code, 200)
             self.assertEqual(latest_brief.json()["content"], "# Custom Edited Brief\nUpdated scope notes.")
 
@@ -265,20 +282,20 @@ class TestAPIPipelineMocked(unittest.TestCase):
                     )
                 ]
             )
-            q_res = self.client.post(f"/api/analyses/{data['analysis_id']}/questions")
+            q_res = self.client.post(f"/api/analyses/{data['analysis_id']}/questions", headers=self.headers)
             self.assertEqual(q_res.status_code, 200, q_res.text)
             self.assertEqual(len(q_res.json()), 1)
             self.assertEqual(q_res.json()[0]["requirement_id"], "REQ-002")
 
             # Verify original version text remained immutable
-            versions_after = self.client.get(f"/api/projects/{proj['id']}/versions").json()
+            versions_after = self.client.get(f"/api/projects/{proj['id']}/versions", headers=self.headers).json()
             self.assertEqual(versions_after[0]["original_text"], source_text)
 
             # Delete project cascades cleanly
-            del_res = self.client.delete(f"/api/projects/{proj['id']}")
+            del_res = self.client.delete(f"/api/projects/{proj['id']}", headers=self.headers)
             self.assertEqual(del_res.status_code, 200)
             self.assertTrue(del_res.json()["deleted"])
-            self.assertEqual(self.client.get(f"/api/projects/{proj['id']}").status_code, 404)
+            self.assertEqual(self.client.get(f"/api/projects/{proj['id']}", headers=self.headers).status_code, 404)
 
 
 if __name__ == "__main__":

@@ -4,11 +4,11 @@ export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
     if (host === "localhost" || host === "127.0.0.1") {
-      return "http://127.0.0.1:8000";
+      return `http://${host}:8000`;
     }
     return "";
   }
-  return "http://127.0.0.1:8000";
+  return "http://localhost:8000";
 }
 
 export const API_BASE_URL = getApiBaseUrl();
@@ -145,6 +145,18 @@ export interface BackendDiagnostics {
   };
 }
 
+export interface BackendUserOut {
+  id: string;
+  email: string;
+  created_at: string;
+}
+
+export interface BackendAuthResponse {
+  user: BackendUserOut;
+  access_token: string;
+  token_type: string;
+}
+
 export interface BackendGeminiTestResult {
   ok: boolean;
   model: string;
@@ -152,6 +164,15 @@ export interface BackendGeminiTestResult {
   reply?: string;
   error?: string;
 }
+
+export interface BackendParsedDocumentOut {
+  filename: string;
+  file_type: "pdf" | "docx" | "md" | "txt";
+  char_count: number;
+  extracted_text: string;
+}
+
+export type BriefExportFormat = "pdf" | "docx" | "md";
 
 export class ApiError extends Error {
   status: number;
@@ -165,13 +186,22 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let memoryAccessToken: string | null = null;
+
+async function requestRaw(path: string, init?: RequestInit): Promise<Response> {
+  const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  const headers: Record<string, string> = {
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (memoryAccessToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${memoryAccessToken}`;
+  }
+
   const response = await fetch(`${getApiBaseUrl()}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
+    credentials: "include",
+    headers,
   });
 
   if (!response.ok) {
@@ -179,19 +209,81 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let code: string | undefined;
     try {
       const body = await response.json();
-      const err = body?.detail?.error ?? body?.error;
-      if (err?.message) message = err.message;
-      if (err?.code) code = err.code;
+      if (typeof body?.detail === "string") {
+        message = body.detail;
+      } else if (Array.isArray(body?.detail) && body.detail[0]?.msg) {
+        message = String(body.detail[0].msg);
+      } else {
+        const err = body?.detail?.error ?? body?.error;
+        if (err?.message) message = err.message;
+        if (err?.code) code = err.code;
+      }
     } catch {
       // Ignore JSON parse errors on error bodies.
     }
     throw new ApiError(message, response.status, code);
   }
 
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await requestRaw(path, init);
   return (await response.json()) as T;
 }
 
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const match = header.match(/filename\*?=(?:UTF-8''|"?)([^";\n]+)"?/i);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1].replace(/"/g, "").trim());
+  } catch {
+    return match[1].replace(/"/g, "").trim();
+  }
+}
+
 export const api = {
+  async register(email: string, password: string): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
+  async login(email: string, password: string): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
+  async demoLogin(): Promise<BackendAuthResponse> {
+    const data = await request<BackendAuthResponse>("/api/auth/demo", {
+      method: "POST",
+    });
+    memoryAccessToken = data.access_token;
+    return data;
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await request<{ logged_out: boolean }>("/api/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      memoryAccessToken = null;
+    }
+  },
+
+  getMe(): Promise<BackendUserOut> {
+    return request<BackendUserOut>("/api/auth/me");
+  },
+
   async checkHealth(): Promise<boolean> {
     try {
       const res = await fetch(`${getApiBaseUrl()}/health`);
@@ -229,6 +321,41 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ original_text: originalText }),
     });
+  },
+
+  parseDocument(file: File): Promise<BackendParsedDocumentOut> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return request<BackendParsedDocumentOut>("/api/documents/parse", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  uploadVersion(projectId: string, file: File): Promise<BackendVersionOut> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return request<BackendVersionOut>(`/api/projects/${encodeURIComponent(projectId)}/versions/upload`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  async exportBrief(
+    projectId: string,
+    format: BriefExportFormat,
+    versionId?: string,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const params = new URLSearchParams({ format });
+    if (versionId) params.set("version_id", versionId);
+    const response = await requestRaw(
+      `/api/projects/${encodeURIComponent(projectId)}/export?${params.toString()}`,
+    );
+    const blob = await response.blob();
+    const filename =
+      parseContentDispositionFilename(response.headers.get("Content-Disposition")) ??
+      `brief.${format}`;
+    return { blob, filename };
   },
 
   analyzeVersion(versionId: string, forceReanalysis = false): Promise<BackendAnalysisResponse> {

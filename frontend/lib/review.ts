@@ -164,8 +164,7 @@ export function formatClientReply(projectName: string, versionNumber: number, it
   return lines.join("\n");
 }
 
-export function downloadMarkdown(filename: string, content: string) {
-  const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+export function downloadBlob(filename: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -173,7 +172,133 @@ export function downloadMarkdown(filename: string, content: string) {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadMarkdown(filename: string, content: string) {
+  downloadBlob(filename, new Blob([content], { type: "text/markdown;charset=utf-8" }));
+}
+
+function escapeMdCell(value: string): string {
+  return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim() || "-";
+}
+
+export function buildStructuredExportMarkdown(
+  project: Project,
+  version: Version,
+  versionNumber: number,
+  briefText: string,
+): string {
+  const counts = summary(version);
+  const questions = clientQuestions(version);
+  const verifiedCount = version.items.filter(item => item.evidenceVerified).length;
+
+  const lines: string[] = [
+    `# ${project.name} — Client Scope Brief`,
+    ``,
+    `- **Version:** v${versionNumber}`,
+    `- **Summary:** ${counts.confirmed} confirmed · ${counts.unclear} unclear · ${counts.missing} missing · ${verifiedCount} verified quotes`,
+    ``,
+    `---`,
+    ``,
+    `## Finalized Brief`,
+    ``,
+    briefText.trim(),
+    ``,
+    `---`,
+    ``,
+    `## Verified Requirements Table`,
+    ``,
+    `| ID | Requirement | Category | Status | Evidence & Verification |`,
+    `| --- | --- | --- | --- | --- |`,
+  ];
+
+  if (version.items.length) {
+    for (const item of version.items) {
+      const range = quoteRange(version, item);
+      const evidence =
+        item.status === "missing"
+          ? `Missing${item.detail ? ` — ${item.detail}` : ""}`
+          : item.quote
+            ? `${range ? `Verified [${range.start}:${range.end}]` : "Unverified"}: "${item.quote}"`
+            : item.detail;
+      lines.push(
+        `| ${escapeMdCell(item.id)} | ${escapeMdCell(item.title)} | ${escapeMdCell(item.category ?? "other")} | ${escapeMdCell(item.status.toUpperCase())} | ${escapeMdCell(evidence)} |`,
+      );
+    }
+  } else {
+    lines.push(`| - | No requirements extracted yet. | - | - | - |`);
+  }
+
+  lines.push(``, `---`, ``, `## Open Client Questions`, ``);
+  if (questions.length) {
+    lines.push(`| ID | Priority | Requirement | Clarification Question |`, `| --- | --- | --- | --- |`);
+    questions.forEach((item, idx) => {
+      const qId = item.questionId ?? `Q-${String(idx + 1).padStart(3, "0")}`;
+      const priority = (item.priority ?? "medium").toUpperCase();
+      lines.push(
+        `| ${escapeMdCell(qId)} | ${escapeMdCell(priority)} | ${escapeMdCell(item.id)} | ${escapeMdCell(item.question ?? "")} |`,
+      );
+    });
+  } else {
+    lines.push(`No open client questions for this version.`);
+  }
+
+  return lines.join("\n") + "\n";
+}
+
+export interface ParsedClientDocument {
+  filename: string;
+  fileType: string;
+  charCount: number;
+  extractedText: string;
+}
+
+const CLIENT_TEXT_EXTENSIONS = new Set([".md", ".markdown", ".txt"]);
+const ALL_DOC_EXTENSIONS = new Set([".pdf", ".docx", ".md", ".markdown", ".txt"]);
+
+export async function parseClientDocumentFile(
+  file: File,
+  options: { backendOnline: boolean; isAuthenticated: boolean },
+): Promise<ParsedClientDocument> {
+  const name = file.name || "document";
+  const dot = name.lastIndexOf(".");
+  const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+
+  if (!ALL_DOC_EXTENSIONS.has(ext)) {
+    throw new Error(`Unsupported file "${name}". Upload a .pdf, .docx, .md, or .txt file.`);
+  }
+
+  if (options.backendOnline && options.isAuthenticated) {
+    const parsed = await api.parseDocument(file);
+    return {
+      filename: parsed.filename,
+      fileType: parsed.file_type,
+      charCount: parsed.char_count,
+      extractedText: parsed.extracted_text,
+    };
+  }
+
+  if (CLIENT_TEXT_EXTENSIONS.has(ext)) {
+    const raw = await file.text();
+    const normalized = raw.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (normalized.length < 5) {
+      throw new Error("The uploaded file does not contain enough readable text.");
+    }
+    if (normalized.length > 50000) {
+      throw new Error("Document exceeds the 50,000-character limit.");
+    }
+    return {
+      filename: name,
+      fileType: ext === ".txt" ? "txt" : "md",
+      charCount: normalized.length,
+      extractedText: normalized,
+    };
+  }
+
+  throw new Error(
+    "Log in or click Demo (top right) to parse .pdf and .docx files on the backend, or upload a .md / .txt file.",
+  );
 }
 
 export interface ScopeChange {

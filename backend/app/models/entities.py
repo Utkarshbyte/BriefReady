@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
+from app.core.security import EncryptedText
 from app.db.database import Base
 
 
@@ -9,13 +10,26 @@ def generate_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:10]}"
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, default=lambda: generate_id("usr"))
+    email = Column(String, unique=True, nullable=False, index=True)
+    password_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
+
+
 class Project(Base):
     __tablename__ = "projects"
 
     id = Column(String, primary_key=True, default=lambda: generate_id("proj"))
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     name = Column(String, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+    owner = relationship("User", back_populates="projects")
     versions = relationship("RequestVersion", back_populates="project", cascade="all, delete-orphan")
     briefs = relationship("Brief", back_populates="project", cascade="all, delete-orphan")
     comparisons = relationship("ScopeComparison", back_populates="project", cascade="all, delete-orphan")
@@ -27,7 +41,7 @@ class RequestVersion(Base):
     id = Column(String, primary_key=True, default=lambda: generate_id("ver"))
     project_id = Column(String, ForeignKey("projects.id"), nullable=False)
     version_number = Column(Integer, nullable=False)
-    original_text = Column(Text, nullable=False)
+    original_text = Column(EncryptedText, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="versions")
@@ -85,7 +99,7 @@ class Brief(Base):
     id = Column(String, primary_key=True, default=lambda: generate_id("brf"))
     project_id = Column(String, ForeignKey("projects.id"), nullable=False)
     version_id = Column(String, ForeignKey("request_versions.id"), nullable=True)
-    content = Column(Text, nullable=False)
+    content = Column(EncryptedText, nullable=False)
     updated_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),
