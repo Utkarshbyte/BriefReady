@@ -106,7 +106,10 @@ class TestAuthIsolationAndEncryption(unittest.TestCase):
 
         demo_projects = self.client.get("/api/projects")
         self.assertEqual(demo_projects.status_code, 200)
-        self.assertEqual(len(demo_projects.json()), 2)
+        self.assertCountEqual(
+            [project["name"] for project in demo_projects.json()],
+            ["Northstar Studio", "Pulse Commerce Portal", "Meridian Health Portal"],
+        )
         for p in demo_projects.json():
             detail = self.client.get(f"/api/projects/{p['id']}")
             self.assertEqual(detail.status_code, 200)
@@ -117,7 +120,10 @@ class TestAuthIsolationAndEncryption(unittest.TestCase):
         demo_second = self.client.post("/api/auth/demo")
         self.assertEqual(demo_second.status_code, 200, demo_second.text)
         self.assertEqual(demo_second.json()["user"]["id"], demo_first.json()["user"]["id"])
-        self.assertEqual(len(self.client.get("/api/projects").json()), 2)
+        self.assertCountEqual(
+            [project["id"] for project in self.client.get("/api/projects").json()],
+            [project["id"] for project in demo_projects.json()],
+        )
 
     def test_workspace_isolation_across_all_endpoints(self) -> None:
         user_a = self._register("alice@agency.com")

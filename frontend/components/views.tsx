@@ -19,12 +19,23 @@ export function Badge({status,children}: {status:keyof typeof labels; children?:
 }
 
 export function Icon({name}: {name: string}) {
+  if (name === "share") {
+    return (
+      <span className="icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+          <polyline points="16 6 12 2 8 6" />
+          <line x1="12" y1="2" x2="12" y2="15" />
+        </svg>
+      </span>
+    );
+  }
   const signs: Record<string,string> = {dashboard:"▦",compare:"⇄",settings:"⚙",file:"▤",plus:"+",audit:"◈",check:"✓",clock:"◷",copy:"▢",scope:"◇",next:"›",close:"×",question:"?",star:"☆",pinned:"★"};
   return <span className="icon" aria-hidden="true">{signs[name]}</span>;
 }
 
-export function Button({children,onClick,kind="subtle",icon,disabled=false}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string;disabled?:boolean}) {
-  return <button type="button" className={"btn " + kind} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon}/>} {children}</button>;
+export function Button({children,onClick,kind="subtle",icon,disabled=false,tourId}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string;disabled?:boolean;tourId?:string}) {
+  return <button type="button" className={"btn " + kind} onClick={onClick} disabled={disabled} data-tour={tourId}>{icon && <Icon name={icon}/>} {children}</button>;
 }
 
 function suggestProjectNameFromFilename(filename: string): string {
@@ -167,10 +178,6 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
     projectsSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   const pinnedCount = projects.filter(project => project.pinned).length;
-  const shortcuts = [
-    {label:"Review sample", icon:"file", tone:"blue", action:()=>onSample(sample)},
-    {label:"Sample questions", icon:"question", tone:"teal", action:onQuestions},
-  ];
 
   useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
@@ -190,7 +197,7 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
         <h1 id="dashboard-title">Bring scope<br/> <em>into focus.</em></h1>
         <p>Find what’s agreed, what needs a follow-up, and what changed since the last brief.</p>
       </div>
-      <form className="intake-card" onSubmit={event=>{
+      <form className="intake-card" data-tour="intake-card" onSubmit={event=>{
         event.preventDefault();
         const source = request.trim();
         if (source) onNew(source, suggestedName || undefined);
@@ -218,13 +225,7 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
       <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="review").length} label="Need review" icon="clock" tone="amber" active={statusFilter==="review"} onClick={()=>pickMetric("review")}/>
       <Metric value={projects.filter(project=>projectStatus(project.versions.at(-1)!)==="ready").length} label="Ready" icon="check" tone="teal" active={statusFilter==="ready"} onClick={()=>pickMetric("ready")}/>
     </section>
-    <section className="shortcuts" aria-labelledby="shortcut-title">
-      <div className="section-head ruled-heading"><h2 id="shortcut-title">Sample</h2></div>
-      <div className="shortcut-grid two-cols">{shortcuts.map(shortcut=><button key={shortcut.label} className="shortcut" type="button" onClick={shortcut.action}>
-        <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
-      </button>)}</div>
-    </section>
-    <section ref={projectsSection} className="projects-full" aria-labelledby="projects-title">
+    <section ref={projectsSection} className="projects-full" data-tour="projects-section" aria-labelledby="projects-title">
       <div className="section-head ruled-heading">
         <div className="projects-heading-group">
           <h2 id="projects-title">Projects</h2>
@@ -329,7 +330,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
       mark.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
     }
   },[selected]);
-  return <aside className="panel source" aria-labelledby="source-title">
+  return <aside className="panel source" data-tour="workspace-source" aria-labelledby="source-title">
     <div className="panel-head"><div><h2 id="source-title">Original request</h2><p>Client wording</p></div><Badge status="version">v{index+1}</Badge></div>
     <div className="panel-body source-text" id="source-text" tabIndex={0}>
       {range ? <>{version.source.slice(0,range.start)}<mark ref={highlight}>{version.source.slice(range.start,range.end)}</mark>{version.source.slice(range.end)}</> : version.source}
@@ -460,21 +461,21 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button>{onShare && <Button onClick={onShare} icon="copy">Share</Button>}</div>
+      <div className="actions" data-tour="workspace-actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus" tourId="workspace-revision">Add revision</Button>{onShare && <Button onClick={onShare} icon="share" tourId="workspace-share">Share</Button>}</div>
     </div>
     {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
-      {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
-      <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
+      {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} data-tour={`tab-${key}`} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
+      <button type="button" className="tab" data-tour="tab-compare" onClick={onCompare}>Scope compare</button>
     </div>
     <div className="compare-controls"><label>Viewing <select className="select" value={index} onChange={event=>onVersion(Number(event.target.value))}><VersionOptions project={project}/></select></label></div>
     {saving && <p role="status" className="form-note">Saving changes…</p>}
     {conflict && <p role="alert" className="form-note">Overlapping brief edits. Review both versions in Editable brief and remove the conflict markers before saving.</p>}
     <div className="work-grid">
-      {tab==="review" && <section className="panel" aria-labelledby="review-title">
+      {tab==="review" && <section className="panel" data-tour="workspace-requirements" aria-labelledby="review-title">
         <div className="panel-head">
           <div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div>
-          <div className="actions">
+          <div className="actions" data-tour="workspace-export">
             <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
             <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("docx")}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
             <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
@@ -495,7 +496,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
           {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} disabled={disabled || (remote && !item.dbId)} onChange={event=>onResolve({kind:"requirements",id:remote ? item.dbId! : item.id,deliverable_checked:event.target.checked})}/>{item.title}</label>)}</div>}
         </div>
       </section>}
-      {tab==="brief" && <section className="panel">
+      {tab==="brief" && <section className="panel" data-tour="workspace-brief">
         <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
         <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" disabled={disabled} value={brief} onChange={event=>onDraft(event.target.value)}/></div>
           <div className="actions">
@@ -507,7 +508,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
           </div>
         </div>
       </section>}
-      {tab==="questions" && <section className="panel">
+      {tab==="questions" && <section className="panel" data-tour="workspace-questions">
         <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" disabled={disabled || regenerating} onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{pending.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,pending),"Client reply")}>Copy client reply</Button>}{pending.length>0 && <Button icon="copy" onClick={()=>onCopy(pending.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}<Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button><Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button></div></div>
         <div className="panel-body">{questions.length ? questions.map(item=><Answer key={item.questionDbId ?? item.id} item={item} {...edit}/>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}
@@ -614,7 +615,7 @@ export function Compare({project,projects,from,to,backendOnline=false,onRange,on
         {isBackendCompare && <Metric value={diff.filter(row=>row.kind==="needs_review").length} label="Needs review" icon="question" tone=""/>}
       </div>
       {compareError && <p className="panel form-error" role="alert">{compareError}</p>}
-      <section className="panel" aria-label="Version differences">
+      <section className="panel" data-tour="compare-view" aria-label="Version differences">
         <div className="panel-head">
           <div>
             <h2>Changes: v{from+1} → v{to+1}</h2>

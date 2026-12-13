@@ -18,7 +18,7 @@ const ui = await build({
     import { Workspace } from "./components/views";
     export function render(project, version, tab) {
       return renderToStaticMarkup(createElement(Workspace, {
-        project: {...project, versions:[version]}, index:0, initialFilter:"all", tab
+        project: {...project, versions:[version]}, index:0, initialFilter:"all", tab, onShare: () => {}
       }));
     }
   `, resolveDir: process.cwd() },
@@ -36,14 +36,17 @@ case.setUp()
 try:
     project, version, analysis, brief = case._create_analyzed_project(case.headers_a)
     print(json.dumps([project, version]))
+    headers = case.headers_a
     for line in sys.stdin:
         method, path, body = json.loads(line)
-        res = case.client.request(method, path, headers=case.headers_a, json=body)
+        if path == "/api/auth/demo":
+            headers = {}  # Use the demo session cookie for subsequent requests.
+        res = case.client.request(method, path, headers=headers, json=body)
         print(json.dumps([res.status_code, res.json()]))
 finally:
     case.tearDown()
 `], {
-  cwd: "../backend", env: { ...process.env, DATABASE_URL: "sqlite://", GEMINI_API_KEY: "" },
+  cwd: "../backend", env: { ...process.env, DATABASE_URL: "sqlite://", GEMINI_API_KEY: "", PYTHON_DOTENV_DISABLED: "1" },
   stdio: ["pipe", "pipe", "inherit"],
 });
 const lines = createInterface({ input: backend.stdout })[Symbol.asyncIterator]();
@@ -106,7 +109,31 @@ try {
   const offline = applyResolution({name:"Demo"}, local, {...answer,id:"a",answer:"June",confirm_requirement:true});
   assert.equal(projectStatus(offline), "ready");
   assert.equal(clientQuestions(offline)[0].answer, "June");
-  console.log("Resolution integration checks passed");
+  await api.demoLogin();
+  await assert.rejects(api.getProject(project.id), {status:404});
+  const demo = (await api.listProjects()).find(p => p.name === "Meridian Health Portal");
+  assert.ok(demo);
+  const {versions} = await api.getProject(demo.id);
+  assert.equal(versions.length, 2);
+  const [previous, latest] = await Promise.all(versions.map(async entry =>
+    loadVersion(demo.id, {versionId:entry.id, source:entry.original_text})));
+  assert.notEqual(previous.analysisId, latest.analysisId);
+  assert.ok(latest.briefId);
+  const review = render(demo, latest, "review");
+  for (const target of ["requirements", "source", "export", "share", "revision"]) {
+    assert.ok(review.includes('data-tour="workspace-' + target + '"'), target);
+  }
+  assert.match(render(demo, latest, "brief"), /data-tour="workspace-brief"/);
+  const questions = render(demo, latest, "questions");
+  assert.match(questions, /data-tour="workspace-questions"/);
+  assert.match(questions, /Save &amp; Confirm/);
+  const patch = {kind:"questions", id:clientQuestions(latest)[0].questionDbId,
+    answer:"Approved in the demo", confirm_requirement:true};
+  const saved = await api.resolve(patch, latest.briefVersion);
+  assert.equal(saved.analysis_id, latest.analysisId);
+  assert.match(saved.brief.content, /Approved in the demo/);
+  assert.equal((await loadVersion(demo.id, previous)).brief, previous.brief);
+  console.log("Resolution, demo isolation and walkthrough rendering checks passed");
 } finally {
   backend.stdin.end();
 }

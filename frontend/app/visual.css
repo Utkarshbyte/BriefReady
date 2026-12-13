@@ -2032,3 +2032,123 @@
   color: var(--text);
   font-size: 12px;
 }
+
+
+/* Demo spotlight walkthrough */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: auto;
+}
+
+.tour-mask {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tour-spotlight {
+  position: fixed;
+  border-radius: 14px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 28px rgba(167, 139, 250, 0.35);
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+  pointer-events: none;
+}
+
+.tour-highlight-ring {
+  position: fixed;
+  z-index: 901;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 22px rgba(167, 139, 250, 0.45);
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+  pointer-events: none;
+}
+
+.tour-card {
+  position: fixed;
+  z-index: 902;
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid var(--selected-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(18px);
+  display: grid;
+  gap: 12px;
+}
+
+.tour-card-hero {
+  padding: 28px 30px;
+  text-align: center;
+}
+
+.tour-card-hero .tour-actions {
+  justify-content: center;
+}
+
+.tour-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tour-pill {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(167, 139, 250, 0.16);
+  color: var(--accent);
+}
+
+.tour-count {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.tour-card h3 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.3;
+}
+
+.tour-card-hero h3 {
+  font-size: 1.5rem;
+}
+
+.tour-card p {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.tour-card-hero p {
+  font-size: 1.08rem;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tour-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-card-hero .tour-actions {
+  justify-content: space-between;
+}
