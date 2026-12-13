@@ -6,7 +6,6 @@ import {
   type BackendComparisonResponse,
   type BackendProjectDetailOut,
   type BackendQuestionPriority,
-  type BackendReply,
   type BackendRequirementCategory,
 } from "./api";
 import { samples } from "./samples";
@@ -56,7 +55,6 @@ export interface Requirement {
   multipleMatches?: boolean;
   question?: string;
   questionId?: string;
-  reply?: BackendReply | null;
   priority?: BackendQuestionPriority;
   deliverable?: boolean;
 }
@@ -279,7 +277,6 @@ export function mapAnalysisToVersion(
       multipleMatches: hasMultiple,
       question: q?.question,
       questionId: q?.id,
-      reply: q?.reply,
       priority: q?.priority,
       deliverable: req.category === "feature" || req.category === "objective",
     };

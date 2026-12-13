@@ -7,7 +7,6 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:replies": "node --test tests/client-reply.test.mjs",
     "demo": "node scripts/build-demo.mjs"
   },
   "dependencies": {
@@ -22,7 +21,6 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "esbuild": "^0.27.0",
-    "jsdom": "^31.2.0",
     "typescript": "^5.9.0"
   }
 }

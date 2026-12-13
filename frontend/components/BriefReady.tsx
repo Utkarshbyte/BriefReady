@@ -398,7 +398,6 @@ export function BriefReady() {
                 index={version}
                 tab={tab}
                 initialFilter={initialFilter}
-                backendOnline={Boolean(backendOnline)}
                 onTab={setTab}
                 onVersion={value => {
                   setVersion(value);
