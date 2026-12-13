@@ -165,6 +165,15 @@ export interface BackendGeminiTestResult {
   error?: string;
 }
 
+export interface BackendParsedDocumentOut {
+  filename: string;
+  file_type: "pdf" | "docx" | "md" | "txt";
+  char_count: number;
+  extracted_text: string;
+}
+
+export type BriefExportFormat = "pdf" | "docx" | "md";
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -179,9 +188,10 @@ export class ApiError extends Error {
 
 let memoryAccessToken: string | null = null;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestRaw(path: string, init?: RequestInit): Promise<Response> {
+  const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
   if (memoryAccessToken && !headers.Authorization) {
@@ -214,7 +224,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(message, response.status, code);
   }
 
+  return response;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await requestRaw(path, init);
   return (await response.json()) as T;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  const match = header.match(/filename\*?=(?:UTF-8''|"?)([^";\n]+)"?/i);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1].replace(/"/g, "").trim());
+  } catch {
+    return match[1].replace(/"/g, "").trim();
+  }
 }
 
 export const api = {
@@ -295,6 +321,41 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ original_text: originalText }),
     });
+  },
+
+  parseDocument(file: File): Promise<BackendParsedDocumentOut> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return request<BackendParsedDocumentOut>("/api/documents/parse", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  uploadVersion(projectId: string, file: File): Promise<BackendVersionOut> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return request<BackendVersionOut>(`/api/projects/${encodeURIComponent(projectId)}/versions/upload`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  async exportBrief(
+    projectId: string,
+    format: BriefExportFormat,
+    versionId?: string,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const params = new URLSearchParams({ format });
+    if (versionId) params.set("version_id", versionId);
+    const response = await requestRaw(
+      `/api/projects/${encodeURIComponent(projectId)}/export?${params.toString()}`,
+    );
+    const blob = await response.blob();
+    const filename =
+      parseContentDispositionFilename(response.headers.get("Content-Disposition")) ??
+      `brief.${format}`;
+    return { blob, filename };
   },
 
   analyzeVersion(versionId: string, forceReanalysis = false): Promise<BackendAnalysisResponse> {

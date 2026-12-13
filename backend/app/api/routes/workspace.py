@@ -1,6 +1,7 @@
 import os
 import time
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -15,6 +16,7 @@ from app.schemas.analysis import (
     BriefOut,
     BriefUpdateIn,
     DeleteOut,
+    ParsedDocumentOut,
     ProjectCreate,
     ProjectDetailOut,
     ProjectOut,
@@ -28,6 +30,14 @@ from app.services.analysis_service import (
     run_version_analysis,
 )
 from app.services.brief_builder import build_markdown_brief
+from app.services.brief_exporter import (
+    ExportFormat,
+    build_export_filename,
+    export_brief_docx,
+    export_brief_markdown,
+    export_brief_pdf,
+)
+from app.services.document_parser import DocumentParseError, extract_text_from_upload
 
 router = APIRouter(prefix="/api", tags=["BriefReady Core"])
 
@@ -200,6 +210,62 @@ def create_version(
     )
 
 
+@router.post("/documents/parse", response_model=ParsedDocumentOut)
+async def parse_document(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    content = await file.read()
+    try:
+        extracted_text, file_type = extract_text_from_upload(file.filename, content)
+    except DocumentParseError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
+        ) from exc
+
+    return ParsedDocumentOut(
+        filename=file.filename or f"document.{file_type}",
+        file_type=file_type,  # type: ignore[arg-type]
+        char_count=len(extracted_text),
+        extracted_text=extracted_text,
+    )
+
+
+@router.post("/projects/{project_id}/versions/upload", response_model=VersionOut)
+async def upload_version_document(
+    project_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
+    content = await file.read()
+    try:
+        extracted_text, _ = extract_text_from_upload(file.filename, content)
+    except DocumentParseError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
+        ) from exc
+
+    next_num = (max((v.version_number for v in project.versions), default=0)) + 1
+    version = RequestVersion(
+        project_id=project.id,
+        version_number=next_num,
+        original_text=extracted_text,
+    )
+    db.add(version)
+    db.commit()
+    db.refresh(version)
+    return VersionOut(
+        id=version.id,
+        project_id=version.project_id,
+        version_number=version.version_number,
+        original_text=version.original_text,
+    )
+
+
 @router.post("/versions/{version_id}/analyze", response_model=AnalysisResponse)
 def analyze_version(
     version_id: str,
@@ -299,6 +365,69 @@ def generate_project_brief(
     )
 
 
+@router.get("/projects/{project_id}/export")
+def export_project_brief(
+    project_id: str,
+    format: ExportFormat = Query("pdf"),
+    version_id: str | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
+
+    if version_id:
+        version = (
+            db.query(RequestVersion)
+            .filter(RequestVersion.id == version_id, RequestVersion.project_id == project.id)
+            .first()
+        )
+    else:
+        ordered = sorted(project.versions, key=lambda v: v.version_number)
+        version = ordered[-1] if ordered else None
+
+    if not version or not version.analyses:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "VERSION_NOT_FOUND",
+                    "message": "No analyzed request version found for this project.",
+                }
+            },
+        )
+
+    latest_analysis = sorted(version.analyses, key=lambda a: a.created_at)[-1]
+    analysis_response = build_response_from_db(latest_analysis, project.id)
+
+    matching_briefs = [b for b in project.briefs if b.version_id == version.id]
+    if matching_briefs:
+        brief_content = sorted(matching_briefs, key=lambda b: b.updated_at)[-1].content
+    else:
+        brief_content = build_markdown_brief(project.name, version.version_number, analysis_response)
+
+    display_title = analysis_response.project_name or project.name
+    filename = build_export_filename(display_title, version.version_number, format)
+
+    if format == "pdf":
+        payload = export_brief_pdf(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "application/pdf"
+    elif format == "docx":
+        payload = export_brief_docx(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        payload = export_brief_markdown(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "text/markdown; charset=utf-8"
+
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.get("/projects/{project_id}/brief", response_model=BriefOut)
 def get_latest_project_brief(
     project_id: str,
@@ -338,6 +467,69 @@ def update_brief(
         version_id=brief.version_id,
         content=brief.content,
         updated_at=brief.updated_at,
+    )
+
+
+@router.get("/projects/{project_id}/export")
+def export_project_brief(
+    project_id: str,
+    format: ExportFormat = Query("pdf"),
+    version_id: str | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    project = _get_owned_project(db, project_id, current_user.id)
+
+    if version_id:
+        version = (
+            db.query(RequestVersion)
+            .filter(RequestVersion.id == version_id, RequestVersion.project_id == project.id)
+            .first()
+        )
+    else:
+        ordered = sorted(project.versions, key=lambda v: v.version_number)
+        version = ordered[-1] if ordered else None
+
+    if not version or not version.analyses:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {
+                    "code": "VERSION_NOT_FOUND",
+                    "message": "No analyzed request version found for this project.",
+                }
+            },
+        )
+
+    latest_analysis = sorted(version.analyses, key=lambda a: a.created_at)[-1]
+    analysis_response = build_response_from_db(latest_analysis, project.id)
+
+    matching_briefs = [b for b in project.briefs if b.version_id == version.id]
+    if matching_briefs:
+        brief_content = sorted(matching_briefs, key=lambda b: b.updated_at)[-1].content
+    else:
+        brief_content = build_markdown_brief(project.name, version.version_number, analysis_response)
+
+    display_title = analysis_response.project_name or project.name
+    filename = build_export_filename(display_title, version.version_number, format)
+
+    if format == "pdf":
+        payload = export_brief_pdf(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "application/pdf"
+    elif format == "docx":
+        payload = export_brief_docx(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    else:
+        payload = export_brief_markdown(project.name, version.version_number, analysis_response, brief_content)
+        media_type = "text/markdown; charset=utf-8"
+
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 

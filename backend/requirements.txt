@@ -9,3 +9,7 @@ psycopg2-binary
 bcrypt
 PyJWT
 cryptography
+pypdf
+python-docx
+python-multipart
+fpdf2

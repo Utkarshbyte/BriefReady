@@ -5,12 +5,16 @@ import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, S
 import { LandingHome } from "./LandingHome";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
-import { ApiError, api, type BackendUserOut } from "../lib/api";
+import { ApiError, api, type BackendUserOut, type BriefExportFormat } from "../lib/api";
 import { samples } from "../lib/samples";
 import {
   addAndAnalyzeBackendRevision,
   analyzeSampleProjectWithGemini,
+  buildStructuredExportMarkdown,
   createAndAnalyzeBackendProject,
+  defaultBrief,
+  downloadBlob,
+  downloadMarkdown,
   hydrateBackendProjects,
   readProjects,
   reviewProvider,
@@ -78,6 +82,8 @@ export function BriefReady() {
   const [range, setRange] = useState({ from: 0, to: 1 });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [newRequest, setNewRequest] = useState("");
+  const [newProjectName, setNewProjectName] = useState("");
+  const [exportingFormat, setExportingFormat] = useState<BriefExportFormat | null>(null);
   const [message, setMessage] = useState("");
   const [theme, setTheme] = useState<Theme>(defaultTheme);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
@@ -307,6 +313,50 @@ export function BriefReady() {
     updateVersion(v => ({ ...v, brief: value }), "Brief saved.");
   }
 
+  async function handleExportBrief(format: BriefExportFormat, draftBrief?: string) {
+    const snapshot = project.versions[version];
+    if (!snapshot || exportingFormat !== null) return;
+
+    if (project.source === "backend" && backendOnline && currentUser) {
+      if (!snapshot.analysisId) {
+        announce("Analyze this request version before exporting.");
+        return;
+      }
+      setExportingFormat(format);
+      try {
+        if (draftBrief !== undefined && draftBrief !== snapshot.brief) {
+          let briefId = snapshot.briefId;
+          if (!briefId) {
+            const generated = await api.generateBrief(project.id, snapshot.versionId);
+            briefId = generated.id;
+          }
+          const saved = await api.updateBrief(briefId, draftBrief);
+          updateVersion(v => ({ ...v, brief: saved.content, briefId: saved.id }));
+        }
+        const { blob, filename } = await api.exportBrief(project.id, format, snapshot.versionId);
+        downloadBlob(filename, blob);
+        announce(`Downloaded ${format.toUpperCase()} scope brief.`);
+      } catch (err) {
+        if (handleAuthError(err)) return;
+        announce(err instanceof Error ? err.message : `Could not export ${format.toUpperCase()} brief.`);
+      } finally {
+        setExportingFormat(null);
+      }
+      return;
+    }
+
+    if (format === "md") {
+      const briefText = draftBrief ?? snapshot.brief ?? defaultBrief(project, snapshot);
+      const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "brief";
+      const content = buildStructuredExportMarkdown(project, snapshot, version + 1, briefText);
+      downloadMarkdown(`${slug}-v${version + 1}-brief.md`, content);
+      announce("Downloaded structured Markdown brief.");
+      return;
+    }
+
+    announce("Log in or click Demo (top right) and analyze with Gemini to export PDF/DOCX, or use Export .md.");
+  }
+
   async function handleRegenerateQuestions() {
     const snapshot = project.versions[version];
     if (project.source !== "backend" || !snapshot?.analysisId || !currentUser) return;
@@ -433,6 +483,7 @@ export function BriefReady() {
                 className="nav nav-add"
                 onClick={() => {
                   setNewRequest("");
+                  setNewProjectName("");
                   setDialog("new");
                 }}
               >
@@ -527,8 +578,11 @@ export function BriefReady() {
                 <Dashboard
                   projects={projects}
                   sample={sample}
-                  onNew={request => {
+                  backendOnline={Boolean(backendOnline)}
+                  isAuthenticated={Boolean(currentUser)}
+                  onNew={(request, suggestedName) => {
                     setNewRequest(request);
+                    setNewProjectName(suggestedName ?? "");
                     setDialog("new");
                   }}
                   onSample={(target = sample, filter = "all") => navigate("workspace", target, target.versions.length - 1, filter)}
@@ -546,6 +600,7 @@ export function BriefReady() {
                   index={version}
                   tab={tab}
                   initialFilter={initialFilter}
+                  exportingFormat={exportingFormat}
                   onTab={setTab}
                   onVersion={value => {
                     setVersion(value);
@@ -557,6 +612,7 @@ export function BriefReady() {
                   onDelete={() => handleDeleteProject(project)}
                   onAnalyzeSample={project.source !== "backend" && backendOnline ? () => handleAnalyzeSample(project) : undefined}
                   onSaveBrief={handleSaveBrief}
+                  onExport={handleExportBrief}
                   onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
                   onToggle={toggle}
                   onCopy={copyText}
@@ -590,6 +646,7 @@ export function BriefReady() {
         <RequestForm
           project={dialog === "revision" ? project : undefined}
           initialRequest={dialog === "new" ? newRequest : ""}
+          initialName={dialog === "new" ? newProjectName : ""}
           backendOnline={Boolean(backendOnline)}
           isAuthenticated={Boolean(currentUser)}
           onClose={() => setDialog(null)}

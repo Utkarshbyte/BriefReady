@@ -48,7 +48,14 @@ class BriefOut(BaseModel):
 
 
 class VersionCreate(BaseModel):
-    original_text: str = Field(..., min_length=5, max_length=30000)
+    original_text: str = Field(..., min_length=5, max_length=50000)
+
+
+class ParsedDocumentOut(BaseModel):
+    filename: str
+    file_type: Literal["pdf", "docx", "md", "txt"]
+    char_count: int
+    extracted_text: str
 
 
 class VersionOut(BaseModel):
