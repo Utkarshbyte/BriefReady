@@ -23,8 +23,8 @@ export function Icon({name}: {name: string}) {
   return <span className="icon" aria-hidden="true">{signs[name]}</span>;
 }
 
-export function Button({children,onClick,kind="subtle",icon,disabled=false}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string;disabled?:boolean}) {
-  return <button type="button" className={"btn " + kind} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon}/>} {children}</button>;
+export function Button({children,onClick,kind="subtle",icon,disabled=false,tourId}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string;disabled?:boolean;tourId?:string}) {
+  return <button type="button" className={"btn " + kind} onClick={onClick} disabled={disabled} data-tour={tourId}>{icon && <Icon name={icon}/>} {children}</button>;
 }
 
 function suggestProjectNameFromFilename(filename: string): string {
@@ -190,7 +190,7 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
         <h1 id="dashboard-title">Bring scope<br/> <em>into focus.</em></h1>
         <p>Find what’s agreed, what needs a follow-up, and what changed since the last brief.</p>
       </div>
-      <form className="intake-card" onSubmit={event=>{
+      <form className="intake-card" data-tour="intake-card" onSubmit={event=>{
         event.preventDefault();
         const source = request.trim();
         if (source) onNew(source, suggestedName || undefined);
@@ -224,7 +224,7 @@ export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=f
         <span className={"tile "+shortcut.tone}><Icon name={shortcut.icon}/></span><span>{shortcut.label}</span>
       </button>)}</div>
     </section>
-    <section ref={projectsSection} className="projects-full" aria-labelledby="projects-title">
+    <section ref={projectsSection} className="projects-full" data-tour="projects-section" aria-labelledby="projects-title">
       <div className="section-head ruled-heading">
         <div className="projects-heading-group">
           <h2 id="projects-title">Projects</h2>
@@ -329,7 +329,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
       mark.scrollIntoView({block:"center",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
     }
   },[selected]);
-  return <aside className="panel source" aria-labelledby="source-title">
+  return <aside className="panel source" data-tour="workspace-source" aria-labelledby="source-title">
     <div className="panel-head"><div><h2 id="source-title">Original request</h2><p>Client wording</p></div><Badge status="version">v{index+1}</Badge></div>
     <div className="panel-body source-text" id="source-text" tabIndex={0}>
       {range ? <>{version.source.slice(0,range.start)}<mark ref={highlight}>{version.source.slice(range.start,range.end)}</mark>{version.source.slice(range.end)}</> : version.source}
@@ -393,19 +393,19 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button>{onShare && <Button onClick={onShare} icon="copy">Share</Button>}</div>
+      <div className="actions" data-tour="workspace-actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus" tourId="workspace-revision">Add revision</Button>{onShare && <Button onClick={onShare} icon="copy" tourId="workspace-share">Share</Button>}</div>
     </div>
     {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
-      {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
-      <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
+      {(Object.keys(tabLabels) as WorkspaceTab[]).map(key=><button type="button" className={"tab " + (key===tab?"active":"")} data-tour={`tab-${key}`} aria-current={key===tab ? "true" : undefined} key={key} onClick={()=>onTab(key)}>{tabLabels[key]}</button>)}
+      <button type="button" className="tab" data-tour="tab-compare" onClick={onCompare}>Scope compare</button>
     </div>
     <div className="compare-controls"><label>Viewing <select className="select" value={index} onChange={event=>onVersion(Number(event.target.value))}><VersionOptions project={project}/></select></label></div>
     <div className="work-grid">
-      {tab==="review" && <section className="panel" aria-labelledby="review-title">
+      {tab==="review" && <section className="panel" data-tour="workspace-requirements" aria-labelledby="review-title">
         <div className="panel-head">
           <div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div>
-          <div className="actions">
+          <div className="actions" data-tour="workspace-export">
             <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
             <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("docx")}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
             <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
@@ -423,7 +423,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
           {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} onChange={()=>onToggle(item.id)}/>{item.detail}</label>)}</div>}
         </div>
       </section>}
-      {tab==="brief" && <section className="panel">
+      {tab==="brief" && <section className="panel" data-tour="workspace-brief">
         <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
         <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" value={brief} onChange={event=>setBrief(event.target.value)}/></div>
           <div className="actions">
@@ -435,7 +435,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
           </div>
         </div>
       </section>}
-      {tab==="questions" && <section className="panel">
+      {tab==="questions" && <section className="panel" data-tour="workspace-questions">
         <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}<Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button><Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button></div></div>
         <div className="panel-body">{questions.length ? questions.map(item=><div className="question" key={item.id}><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}
@@ -542,7 +542,7 @@ export function Compare({project,projects,from,to,backendOnline=false,onRange,on
         {isBackendCompare && <Metric value={diff.filter(row=>row.kind==="needs_review").length} label="Needs review" icon="question" tone=""/>}
       </div>
       {compareError && <p className="panel form-error" role="alert">{compareError}</p>}
-      <section className="panel" aria-label="Version differences">
+      <section className="panel" data-tour="compare-view" aria-label="Version differences">
         <div className="panel-head">
           <div>
             <h2>Changes: v{from+1} → v{to+1}</h2>

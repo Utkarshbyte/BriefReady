@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, SettingsView, ShareModal, Workspace } from "./views";
+import { DemoWalkthrough, type WalkthroughStep } from "./DemoWalkthrough";
 import { LandingHome } from "./LandingHome";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
@@ -74,6 +75,7 @@ export function BriefReady() {
   const [currentUser, setCurrentUser] = useState<BackendUserOut | null>(null);
   const [authDialog, setAuthDialog] = useState<AuthMode>(null);
   const [demoPending, setDemoPending] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
   const [view, setView] = useState<View>("home");
   const [projectId, setProjectId] = useState(samples[0].id);
   const [version, setVersion] = useState(0);
@@ -215,11 +217,13 @@ export function BriefReady() {
       const online = backendOnline || (await recheckBackend());
       if (!online) {
         setView("dashboard");
+        setTourActive(true);
         announce("Demo workspace active in browser (sample projects loaded).");
         return;
       }
       const res = await api.demoLogin();
       await handleAuthenticated(res.user, `Demo workspace active (${res.user.email}).`);
+      setTourActive(true);
     } catch (err) {
       announce(err instanceof Error ? err.message : "Could not sign into demo account.");
     } finally {
@@ -476,10 +480,10 @@ export function BriefReady() {
               <button type="button" className="nav" onClick={() => navigate("home")}>
                 <Icon name="scope" /><span>Home</span>
               </button>
-              <button type="button" className={"nav " + (view === "dashboard" ? "active" : "")} aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard")}>
+              <button type="button" className={"nav " + (view === "dashboard" ? "active" : "")} data-tour="nav-projects" aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard")}>
                 <Icon name="dashboard" /><span>Projects</span>
               </button>
-              <button type="button" className={"nav " + (view === "compare" ? "active" : "")} aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
+              <button type="button" className={"nav " + (view === "compare" ? "active" : "")} data-tour="nav-compare" aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
                 <Icon name="compare" /><span>Scope compare</span>
               </button>
               <button
@@ -676,6 +680,141 @@ export function BriefReady() {
           onClose={() => setAuthDialog(null)}
         />
       )}
+      <DemoWalkthrough
+        active={tourActive}
+        steps={[
+          {
+            id: "intro",
+            title: "Walking you through the dashboard",
+            description: "First we'll show you around the dashboard—where to paste or upload client briefs and manage your projects. Then we'll open a live sample run.",
+            onEnter: () => setView("dashboard"),
+          },
+          {
+            id: "intake",
+            selector: '[data-tour="intake-card"]',
+            highlightSelector: '[data-tour="nav-projects"]',
+            title: "Paste or upload a client brief",
+            description: "Drop a messy email, meeting notes, or a .pdf / .docx / .md spec here. Gemini extracts requirements, ambiguities, and missing decisions.",
+            onEnter: () => setView("dashboard"),
+          },
+          {
+            id: "projects",
+            selector: '[data-tour="projects-section"]',
+            highlightSelector: '[data-tour="nav-projects"]',
+            title: "Your analyzed projects",
+            description: "Each card shows whether a brief is ready or needs review, with quick search, pin, and filter controls.",
+            onEnter: () => setView("dashboard"),
+          },
+          {
+            id: "sample-intro",
+            title: "Now let's look at a sample run",
+            description: "We'll open a sample project and walk through every tab—Review, Original Request, Export, Editable Brief, Client Questions, Share, Revisions, and Scope Compare.",
+            onEnter: () => setView("dashboard"),
+          },
+          {
+            id: "requirements",
+            selector: '[data-tour="workspace-requirements"]',
+            highlightSelector: '[data-tour="tab-review"]',
+            title: "Review tab — Requirements",
+            description: "Every requirement is sorted into Confirmed, Unclear, or Missing. Filter by status or click any requirement to jump to its verbatim quote.",
+            onEnter: () => {
+              const target = projects.find(p => p.versions.length > 1) ?? projects[0];
+              if (target) {
+                setProjectId(target.id);
+                setVersion(Math.max(0, target.versions.length - 1));
+              }
+              setTab("review");
+              setView("workspace");
+            },
+          },
+          {
+            id: "source",
+            selector: '[data-tour="workspace-source"]',
+            highlightSelector: '[data-tour="tab-review"]',
+            title: "Original request (Evidence panel)",
+            description: "The client's exact wording stays untouched on the right. Selecting a requirement highlights its verified quote inside the original text.",
+            onEnter: () => {
+              setTab("review");
+              setView("workspace");
+            },
+          },
+          {
+            id: "export",
+            selector: '[data-tour="workspace-export"]',
+            highlightSelector: '[data-tour="tab-review"]',
+            title: "Export PDF, DOCX, or Markdown",
+            description: "One-click export packages the structured brief, verified quotes, and open questions into a clean PDF, Word doc, or .md file.",
+            onEnter: () => {
+              setTab("review");
+              setView("workspace");
+            },
+          },
+          {
+            id: "brief",
+            selector: '[data-tour="workspace-brief"]',
+            highlightSelector: '[data-tour="tab-brief"]',
+            title: "Editable brief tab",
+            description: "Review and refine the generated scope brief here. Saving edits updates the brief without ever altering the client's original request.",
+            onEnter: () => {
+              setTab("brief");
+              setView("workspace");
+            },
+          },
+          {
+            id: "questions",
+            selector: '[data-tour="workspace-questions"]',
+            highlightSelector: '[data-tour="tab-questions"]',
+            title: "Client questions tab",
+            description: "Unclear and missing items become prioritized follow-up questions. Copy a ready-to-send client reply or regenerate questions anytime.",
+            onEnter: () => {
+              setTab("questions");
+              setView("workspace");
+            },
+          },
+          {
+            id: "revision",
+            selector: '[data-tour="workspace-revision"]',
+            highlightSelector: '[data-tour="tab-review"]',
+            title: "Add revision (v2, v3…)",
+            description: "When the client sends an updated email or new PDF, click Add revision to analyze the new version without losing earlier history.",
+            onEnter: () => {
+              setTab("review");
+              setView("workspace");
+            },
+          },
+          {
+            id: "share",
+            selector: '[data-tour="workspace-share"], [data-tour="workspace-actions"]',
+            highlightSelector: '[data-tour="tab-review"]',
+            title: "Share with a supervisor",
+            description: "Generate a private, read-only /share link so a supervisor or stakeholder can inspect requirements, quotes, brief, and exports without logging in.",
+            onEnter: () => {
+              setTab("review");
+              setView("workspace");
+            },
+          },
+          {
+            id: "compare",
+            selector: '[data-tour="compare-view"]',
+            highlightSelector: '[data-tour="nav-compare"]',
+            title: "Scope compare (v1 vs v2)",
+            description: "See exactly what was Added, Modified, or Omitted between client versions—combining deterministic similarity checks with Gemini.",
+            onEnter: () => {
+              const multi = projects.find(p => p.versions.length > 1) ?? projects[0];
+              if (multi) {
+                setProjectId(multi.id);
+                setRange({ from: Math.max(0, multi.versions.length - 2), to: Math.max(1, multi.versions.length - 1) });
+              }
+              setView("compare");
+            },
+          },
+        ] satisfies WalkthroughStep[]}
+        onComplete={() => {
+          setTourActive(false);
+          setTab("review");
+          setView("dashboard");
+        }}
+      />
       <div className="toast" role="status" hidden={!message}>{message}</div>
     </>
   );
