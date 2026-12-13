@@ -174,6 +174,30 @@ export interface BackendParsedDocumentOut {
 
 export type BriefExportFormat = "pdf" | "docx" | "md";
 
+export interface BackendShareLinkOut {
+  project_id: string;
+  is_active: boolean;
+  token: string | null;
+  share_path: string | null;
+}
+
+export interface BackendPublicVersionView {
+  version_id: string;
+  version_number: number;
+  original_text: string;
+  created_at: string;
+  analysis: BackendAnalysisResponse | null;
+  brief: BackendBriefOut | null;
+}
+
+export interface BackendPublicProjectView {
+  project_id: string;
+  name: string;
+  created_at: string;
+  versions: BackendPublicVersionView[];
+  latest_comparison: BackendComparisonResponse | null;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -421,5 +445,43 @@ export const api = {
     return request<BackendGeminiTestResult>("/api/diagnostics/gemini", {
       method: "POST",
     });
+  },
+
+  getProjectShare(projectId: string): Promise<BackendShareLinkOut> {
+    return request<BackendShareLinkOut>(`/api/projects/${encodeURIComponent(projectId)}/share`);
+  },
+
+  enableProjectShare(projectId: string, regenerate = false): Promise<BackendShareLinkOut> {
+    const query = regenerate ? "?regenerate=true" : "";
+    return request<BackendShareLinkOut>(`/api/projects/${encodeURIComponent(projectId)}/share${query}`, {
+      method: "POST",
+    });
+  },
+
+  revokeProjectShare(projectId: string): Promise<BackendShareLinkOut> {
+    return request<BackendShareLinkOut>(`/api/projects/${encodeURIComponent(projectId)}/share`, {
+      method: "DELETE",
+    });
+  },
+
+  getPublicProject(token: string): Promise<BackendPublicProjectView> {
+    return request<BackendPublicProjectView>(`/api/public/projects/${encodeURIComponent(token)}`);
+  },
+
+  async exportPublicBrief(
+    token: string,
+    format: BriefExportFormat,
+    versionId?: string,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const params = new URLSearchParams({ format });
+    if (versionId) params.set("version_id", versionId);
+    const response = await requestRaw(
+      `/api/public/projects/${encodeURIComponent(token)}/export?${params.toString()}`,
+    );
+    const blob = await response.blob();
+    const fallbackName = `briefready-export.${format}`;
+    const filename =
+      parseContentDispositionFilename(response.headers.get("Content-Disposition")) ?? fallbackName;
+    return { blob, filename };
   },
 };

@@ -234,3 +234,29 @@ class LLMImpactItem(BaseModel):
 
 class LLMImpactResult(BaseModel):
     impacts: list[LLMImpactItem]
+
+
+# --- Public Supervisor Share Schemas ---
+
+class ShareLinkOut(BaseModel):
+    project_id: str
+    is_active: bool
+    token: Optional[str] = None
+    share_path: Optional[str] = None
+
+
+class PublicVersionView(BaseModel):
+    version_id: str
+    version_number: int
+    original_text: str
+    created_at: datetime
+    analysis: Optional[AnalysisResponse] = None
+    brief: Optional[BriefOut] = None
+
+
+class PublicProjectView(BaseModel):
+    project_id: str
+    name: str
+    created_at: datetime
+    versions: list[PublicVersionView]
+    latest_comparison: Optional[ComparisonResponse] = None

@@ -338,7 +338,7 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,exportingFormat=null,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onExport,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,exportingFormat=null,onTab,onVersion,onRevision,onCompare,onAudit,onShare,onDelete,onAnalyzeSample,onSaveBrief,onExport,onRegenerateQuestions,onToggle,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
@@ -349,6 +349,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   onRevision:()=>void;
   onCompare:()=>void;
   onAudit:()=>void;
+  onShare?:()=>void;
   onDelete:()=>void;
   onAnalyzeSample?:()=>Promise<void>;
   onSaveBrief:(value:string)=>void;
@@ -392,7 +393,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button></div>
+      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}{onShare && <Button onClick={onShare} icon="copy">Share</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button></div>
     </div>
     {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
@@ -613,6 +614,131 @@ export function Audit({project,index,onClose}:{project:Project;index:number;onCl
       <div className="audit"><strong>Your edits</strong><p>{project.source === "backend" ? "Brief edits are persisted separately in the backend database without altering the original request." : "Brief edits are saved separately from the original wording in this browser."}</p></div>
     </div>
   </Modal>;
+}
+
+export function ShareModal({
+  project,
+  onCopyUrl,
+  onClose,
+}: {
+  project: Project;
+  onCopyUrl: (url: string) => void;
+  onClose: () => void;
+}) {
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
+  const [error, setError] = useState("");
+  const [sharePath, setSharePath] = useState<string | null>(null);
+  const [isActive, setIsActive] = useState(false);
+
+  const shareUrl =
+    sharePath && typeof window !== "undefined" ? `${window.location.origin}${sharePath}` : sharePath ?? "";
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    api
+      .getProjectShare(project.id)
+      .then(res => {
+        if (!active) return;
+        setIsActive(res.is_active);
+        setSharePath(res.share_path);
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Could not load share link status.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project.id]);
+
+  async function enable(regenerate = false) {
+    if (updating) return;
+    setUpdating(true);
+    setError("");
+    try {
+      const res = await api.enableProjectShare(project.id, regenerate);
+      setIsActive(res.is_active);
+      setSharePath(res.share_path);
+      if (res.share_path && typeof window !== "undefined") {
+        onCopyUrl(`${window.location.origin}${res.share_path}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create share link.");
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function revoke() {
+    if (updating) return;
+    setUpdating(true);
+    setError("");
+    try {
+      const res = await api.revokeProjectShare(project.id);
+      setIsActive(res.is_active);
+      setSharePath(res.share_path);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not revoke share link.");
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Share read-only supervisor link"
+      subtitle={`${project.name} · anyone with this link can view scope, evidence, questions, and exports`}
+      onClose={onClose}
+    >
+      <div className="panel-body">
+        {loading ? (
+          <p className="muted">Checking share status…</p>
+        ) : isActive && shareUrl ? (
+          <>
+            <div className="field">
+              <label htmlFor="share-url-input">Public supervisor link</label>
+              <input id="share-url-input" readOnly value={shareUrl} onFocus={e => e.currentTarget.select()} />
+            </div>
+            <p className="form-note">
+              Supervisors can inspect requirements, source quotes, brief, and version comparisons without logging in. They cannot edit or delete anything.
+            </p>
+            <div className="actions">
+              <Button kind="subtle" icon="close" disabled={updating} onClick={() => void revoke()}>
+                Revoke link
+              </Button>
+              <Button kind="subtle" icon="compare" disabled={updating} onClick={() => void enable(true)}>
+                Rotate link
+              </Button>
+              <Button kind="primary" icon="copy" disabled={updating} onClick={() => onCopyUrl(shareUrl)}>
+                Copy link
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="muted">
+              Generate a private, unguessable link so a supervisor or stakeholder can review this project read-only without needing an account.
+            </p>
+            <div className="actions">
+              <Button kind="subtle" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button kind="primary" icon="copy" disabled={updating} onClick={() => void enable(false)}>
+                {updating ? "Generating…" : "Create share link"}
+              </Button>
+            </div>
+          </>
+        )}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </div>
+    </Modal>
+  );
 }
 
 export function RequestForm({project,initialRequest="",initialName="",backendOnline=false,isAuthenticated=false,onClose,onSubmit}:{
