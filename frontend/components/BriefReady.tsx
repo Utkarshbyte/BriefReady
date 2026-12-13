@@ -490,7 +490,7 @@ export function BriefReady() {
                 <Icon name="scope" /><span>Home</span>
               </button>
               <button type="button" className={"nav " + (view === "dashboard" ? "active" : "")} data-tour="nav-projects" aria-current={view === "dashboard" ? "page" : undefined} onClick={() => navigate("dashboard")}>
-                <Icon name="dashboard" /><span>Projects</span>
+                <Icon name="dashboard" /><span>Dashboard</span>
               </button>
               <button type="button" className={"nav " + (view === "compare" ? "active" : "")} data-tour="nav-compare" aria-current={view === "compare" ? "page" : undefined} onClick={compare}>
                 <Icon name="compare" /><span>Scope compare</span>
@@ -536,11 +536,11 @@ export function BriefReady() {
                   <>
                     <button type="button" onClick={() => navigate("home")}>Home</button>
                     <span aria-hidden="true">/</span>
-                    <strong>Projects</strong>
+                    <strong>Dashboard</strong>
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={() => navigate("dashboard")}>Projects</button>
+                    <button type="button" onClick={() => navigate("dashboard")}>Dashboard</button>
                     <span aria-hidden="true">/</span>
                     <strong>{view === "compare" ? "Scope compare" : view === "settings" ? "Settings" : project.name}</strong>
                   </>
