@@ -11,9 +11,18 @@ from app.ai.provider import (
     GeminiProvider,
     LLMProviderError,
 )
+from sqlalchemy.orm.exc import StaleDataError
 from app.api.routes.auth import get_current_user
 from app.db.database import get_db
-from app.models.entities import Analysis, Brief, Project, RequestVersion, User
+from app.models.entities import (
+    Analysis,
+    Brief,
+    Project,
+    Question,
+    RequestVersion,
+    Requirement,
+    User,
+)
 from app.schemas.analysis import (
     AnalysisResponse,
     AnalyzeRequestIn,
@@ -25,14 +34,21 @@ from app.schemas.analysis import (
     ProjectCreate,
     ProjectDetailOut,
     ProjectOut,
+    QuestionAnswerOut,
     QuestionOut,
+    QuestionUpdateIn,
+    RequirementResolutionOut,
+    RequirementUpdateIn,
     VersionCreate,
     VersionOut,
 )
 from app.services.analysis_service import (
+    ResolutionError,
     build_response_from_db,
     regenerate_analysis_questions,
     run_version_analysis,
+    update_question_answer,
+    update_requirement_resolution,
 )
 from app.services.brief_builder import build_markdown_brief
 from app.services.brief_exporter import (
@@ -105,6 +121,40 @@ def _get_owned_brief(db: Session, brief_id: str, user_id: str) -> Brief:
             detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "Brief not found."}},
         )
     return brief
+
+
+def _get_owned_requirement(db: Session, requirement_id: str, user_id: str) -> Requirement:
+    requirement = (
+        db.query(Requirement)
+        .join(Analysis, Requirement.analysis_id == Analysis.id)
+        .join(RequestVersion, Analysis.version_id == RequestVersion.id)
+        .join(Project, RequestVersion.project_id == Project.id)
+        .filter(Requirement.id == requirement_id, Project.user_id == user_id)
+        .first()
+    )
+    if not requirement:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "REQUIREMENT_NOT_FOUND", "message": "Requirement not found."}},
+        )
+    return requirement
+
+
+def _get_owned_question(db: Session, question_id: str, user_id: str) -> Question:
+    question = (
+        db.query(Question)
+        .join(Analysis, Question.analysis_id == Analysis.id)
+        .join(RequestVersion, Analysis.version_id == RequestVersion.id)
+        .join(Project, RequestVersion.project_id == Project.id)
+        .filter(Question.id == question_id, Project.user_id == user_id)
+        .first()
+    )
+    if not question:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "QUESTION_NOT_FOUND", "message": "Question not found."}},
+        )
+    return question
 
 
 @router.post("/projects", response_model=ProjectOut)
@@ -282,8 +332,16 @@ def analyze_version(
 
     try:
         return run_version_analysis(
-            db, version, force_reanalysis=payload.force_reanalysis
+            db,
+            version,
+            force_reanalysis=payload.force_reanalysis,
+            confirm_reset=payload.confirm_reset,
         )
+    except ResolutionError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
+        ) from exc
     except LLMProviderError as exc:
         raise HTTPException(
             status_code=502,
@@ -316,10 +374,63 @@ def generate_clarification_questions(
     analysis = _get_owned_analysis(db, analysis_id, current_user.id)
     try:
         return regenerate_analysis_questions(db, analysis)
+    except ResolutionError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
+        ) from exc
     except LLMProviderError as exc:
         raise HTTPException(
             status_code=502,
             detail={"error": {"code": "ANALYSIS_FAILED", "message": str(exc)}},
+        ) from exc
+
+
+def _brief_conflict(db: Session) -> HTTPException:
+    db.rollback()
+    return HTTPException(
+        status_code=409,
+        detail={"error": {"code": "BRIEF_CONFLICT", "message": "Brief changed. Refresh before retrying."}},
+    )
+
+
+@router.patch("/requirements/{requirement_id}", response_model=RequirementResolutionOut)
+def patch_requirement(
+    requirement_id: str,
+    payload: RequirementUpdateIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    requirement = _get_owned_requirement(db, requirement_id, current_user.id)
+    try:
+        return update_requirement_resolution(db, requirement, payload)
+    except StaleDataError as exc:
+        raise _brief_conflict(db) from exc
+    except ResolutionError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
+        ) from exc
+
+
+@router.patch("/questions/{question_id}", response_model=QuestionAnswerOut)
+def patch_question(
+    question_id: str,
+    payload: QuestionUpdateIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    question = _get_owned_question(db, question_id, current_user.id)
+    try:
+        return update_question_answer(db, question, payload)
+    except StaleDataError as exc:
+        raise _brief_conflict(db) from exc
+    except ResolutionError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"error": {"code": exc.code, "message": exc.message}},
         ) from exc
 
 
@@ -366,6 +477,7 @@ def generate_project_brief(
         project_id=brief.project_id,
         version_id=brief.version_id,
         content=brief.content,
+        version=int(brief.version or 1),
         updated_at=brief.updated_at,
     )
 
@@ -436,21 +548,24 @@ def export_project_brief(
 @router.get("/projects/{project_id}/brief", response_model=BriefOut)
 def get_latest_project_brief(
     project_id: str,
+    version_id: str | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     project = _get_owned_project(db, project_id, current_user.id)
-    if not project.briefs:
+    matching = [b for b in project.briefs if version_id is None or b.version_id == version_id]
+    if not matching:
         raise HTTPException(
             status_code=404,
             detail={"error": {"code": "BRIEF_NOT_FOUND", "message": "No brief generated for this project yet."}},
         )
-    latest_brief = sorted(project.briefs, key=lambda b: b.updated_at)[-1]
+    latest_brief = sorted(matching, key=lambda b: (b.updated_at, b.id))[-1]
     return BriefOut(
         id=latest_brief.id,
         project_id=latest_brief.project_id,
         version_id=latest_brief.version_id,
         content=latest_brief.content,
+        version=int(latest_brief.version or 1),
         updated_at=latest_brief.updated_at,
     )
 
@@ -463,14 +578,44 @@ def update_brief(
     current_user: User = Depends(get_current_user),
 ):
     brief = _get_owned_brief(db, brief_id, current_user.id)
+    current_version = int(brief.version or 1)
+    if payload.expected_version is not None and current_version != payload.expected_version:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": {
+                    "code": "BRIEF_CONFLICT",
+                    "message": "This brief was updated elsewhere. Refresh to load the latest version before saving.",
+                }
+            },
+        )
+    if payload.expected_updated_at is not None and brief.updated_at is not None:
+        exp_ts = payload.expected_updated_at.replace(tzinfo=None)
+        cur_ts = brief.updated_at.replace(tzinfo=None)
+        if abs((cur_ts - exp_ts).total_seconds()) > 0.001:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": {
+                        "code": "BRIEF_CONFLICT",
+                        "message": "This brief was updated elsewhere. Refresh to load the latest version before saving.",
+                    }
+                },
+            )
+
     brief.content = payload.content
-    db.commit()
+    brief.version = current_version + 1
+    try:
+        db.commit()
+    except StaleDataError as exc:
+        raise _brief_conflict(db) from exc
     db.refresh(brief)
     return BriefOut(
         id=brief.id,
         project_id=brief.project_id,
         version_id=brief.version_id,
         content=brief.content,
+        version=int(brief.version or 1),
         updated_at=brief.updated_at,
     )
 

@@ -151,6 +151,7 @@ def get_public_project_view(
                 project_id=latest_brief.project_id,
                 version_id=latest_brief.version_id,
                 content=latest_brief.content,
+                version=int(latest_brief.version or 1),
                 updated_at=latest_brief.updated_at,
             )
             if latest_brief

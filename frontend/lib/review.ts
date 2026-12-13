@@ -1,5 +1,5 @@
 import {
-  api,
+  api, ApiError, type BackendQuestionOut,
   type BackendAnalysisResponse,
   type BackendBriefOut,
   type BackendChangeType,
@@ -10,7 +10,7 @@ import {
 } from "./api";
 import { samples } from "./samples";
 
-export const reviewStatuses = ["confirmed", "unclear", "missing"] as const;
+export const reviewStatuses = ["confirmed", "unclear", "missing", "out_of_scope"] as const;
 export type ReviewStatus = typeof reviewStatuses[number];
 export type DiffKind =
   | "added"
@@ -27,6 +27,7 @@ export const labels: Record<
   confirmed: "Confirmed",
   unclear: "Unclear",
   missing: "Missing",
+  out_of_scope: "Out of scope",
   added: "Added",
   changed: "Modified",
   removed: "Removed",
@@ -43,6 +44,10 @@ export const labels: Record<
 };
 
 export interface Requirement {
+  dbId?: string;
+  note?: string;
+  questionDbId?: string;
+  answer?: string;
   id: string;
   title: string;
   detail: string;
@@ -60,6 +65,9 @@ export interface Requirement {
 }
 
 export interface Version {
+  questions?: BackendQuestionOut[];
+  briefVersion?: number;
+  draft?: string;
   source: string;
   items: Requirement[];
   engine?: "local" | "remote";
@@ -89,7 +97,10 @@ const storageKey = "briefready.frontend.v1";
 export function readProjects(): Project[] {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (Array.isArray(value) && value.length && value.every(project => project.versions?.length)) return value;
+    if (Array.isArray(value) && value.every(project => project.versions?.length)) {
+      const local = value.filter(project => project.source !== "backend");
+      if (local.length) return local;
+    }
   } catch {
     // A restricted browser can still run the demo in memory.
   }
@@ -106,14 +117,14 @@ export function saveProjects(projects: Project[]) {
 }
 
 export function summary(version: Version) {
-  const counts = { confirmed: 0, unclear: 0, missing: 0 };
+  const counts = { confirmed: 0, unclear: 0, missing: 0, out_of_scope: 0 };
   for (const item of version.items) counts[item.status]++;
   return counts;
 }
 
 export function projectStatus(version: Version): ProjectStatus {
   const count = summary(version);
-  if (!count.confirmed && !count.unclear) return "draft";
+  if (!version.items.length) return "draft";
   return count.unclear || count.missing ? "review" : "ready";
 }
 
@@ -129,19 +140,26 @@ export function quoteRange(version: Version, item?: Requirement) {
 
 export function defaultBrief(project: Project, version: Version) {
   const known = version.items.filter(item => item.status === "confirmed");
-  const open = version.items.filter(item => item.status !== "confirmed");
+  const open = version.items.filter(item => item.status === "missing" || item.status === "unclear");
   return [
     project.name, "", "Confirmed scope",
-    ...(known.length ? known.map(item => "• " + item.detail) : ["To be confirmed"]),
+    ...(known.length ? known.map(item => "• " + (item.note ? item.title + " - " + item.note : item.detail)) : ["To be confirmed"]),
     "", "To be confirmed",
     ...(open.length ? open.map(item => "• " + item.title) : ["No open items in this review."]),
+    ...version.items.filter(i => i.status === "out_of_scope").map(i => "Out of scope - " + i.title + (i.note ? " - " + i.note : "")),
+    ...clientQuestions(version).filter(q => q.answer).map(q => q.question + " - " + q.answer),
   ].join("\n");
 }
 
 export function clientQuestions(version: Version) {
   const priorityRank: Record<BackendQuestionPriority, number> = { high: 3, medium: 2, low: 1 };
   return version.items
-    .filter(item => item.question)
+    .flatMap((item): Requirement[] => version.questions
+      ? version.questions.filter(q => q.requirement_id === item.id).map(q => ({
+          ...item, question: q.question, priority: q.priority, questionDbId: q.db_id ?? undefined,
+          questionId: q.id, answer: q.answer ?? undefined,
+        }))
+      : item.question ? [item] : [])
     .sort((a, b) => {
       const rankDiff = (b.priority ? priorityRank[b.priority] : 0) - (a.priority ? priorityRank[a.priority] : 0);
       if (rankDiff !== 0) return rankDiff;
@@ -197,7 +215,7 @@ export function buildStructuredExportMarkdown(
     `# ${project.name} — Client Scope Brief`,
     ``,
     `- **Version:** v${versionNumber}`,
-    `- **Summary:** ${counts.confirmed} confirmed · ${counts.unclear} unclear · ${counts.missing} missing · ${verifiedCount} verified quotes`,
+    `- **Summary:** ${counts.confirmed} confirmed · ${counts.unclear} unclear · ${counts.missing} missing · ${counts.out_of_scope} out of scope · ${verifiedCount} verified quotes`,
     ``,
     `---`,
     ``,
@@ -377,10 +395,8 @@ export function mapAnalysisToVersion(
   versionNumber?: number,
   brief?: BackendBriefOut | null,
 ): Version {
-  const questionByReqId = new Map(analysis.questions.map(q => [q.requirement_id, q]));
 
   const items: Requirement[] = analysis.requirements.map(req => {
-    const q = questionByReqId.get(req.id);
     const primarySpan = req.evidence_spans.find(span => span.verified) ?? req.evidence_spans[0];
     const hasMultiple = req.evidence_spans.some(span => span.multiple_matches);
     const detail =
@@ -400,10 +416,9 @@ export function mapAnalysisToVersion(
       end: primarySpan?.end ?? undefined,
       evidenceVerified: req.evidence_verified,
       multipleMatches: hasMultiple,
-      question: q?.question,
-      questionId: q?.id,
-      priority: q?.priority,
-      deliverable: req.category === "feature" || req.category === "objective",
+      dbId: req.db_id ?? undefined,
+      note: req.decision_note ?? undefined,
+      deliverable: req.deliverable_eligible,
     };
   });
 
@@ -416,6 +431,9 @@ export function mapAnalysisToVersion(
     analysisId: analysis.analysis_id,
     brief: brief?.content,
     briefId: brief?.id,
+    briefVersion: brief?.version,
+    questions: analysis.questions,
+    checked: analysis.requirements.filter(r => r.deliverable_checked).map(r => r.id),
     unverifiedQuotes: analysis.summary.unverified_quotes,
   };
 }
@@ -457,31 +475,35 @@ export function mapBackendProject(
   };
 }
 
+export async function loadVersion(projectId: string, v: Version): Promise<Version> {
+  const analysis = await api.getLatestAnalysis(v.versionId!);
+  let brief;
+  try {
+    brief = await api.getLatestBrief(projectId, v.versionId);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === "BRIEF_NOT_FOUND")) throw error;
+  }
+  if (analysis.project_id !== projectId || analysis.version_id !== v.versionId ||
+      (brief && (brief.project_id !== projectId || brief.version_id !== v.versionId))) {
+    throw new Error("Unexpected project version. Refresh and try again.");
+  }
+  return mapAnalysisToVersion(v.source, analysis, v.versionNumber, brief);
+}
+
 export async function hydrateBackendProjects(): Promise<Project[]> {
-  const list = await api.listProjects();
-  const hydrated = await Promise.all(
-    list.map(async (item, index) => {
-      const detail = await api.getProject(item.id);
-      const analyses: Record<string, BackendAnalysisResponse> = {};
-      await Promise.all(
-        detail.versions.map(async v => {
-          try {
-            analyses[v.id] = await api.getLatestAnalysis(v.id);
-          } catch {
-            // Version may not have been analyzed yet.
-          }
-        }),
-      );
-      let brief: BackendBriefOut | null = null;
+  return Promise.all((await api.listProjects()).map(async (item, index) => {
+    const detail = await api.getProject(item.id);
+    const project = mapBackendProject(detail, {}, null, index);
+    project.versions = await Promise.all(project.versions.map(async v => {
       try {
-        brief = await api.getLatestBrief(item.id);
-      } catch {
-        // Brief may not have been generated yet.
+        return await loadVersion(item.id, v);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return v;
+        throw error;
       }
-      return mapBackendProject(detail, analyses, brief, index);
-    }),
-  );
-  return hydrated;
+    }));
+    return project;
+  }));
 }
 
 export async function createAndAnalyzeBackendProject(name: string, source: string): Promise<Project> {

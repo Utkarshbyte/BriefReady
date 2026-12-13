@@ -114,6 +114,20 @@ class TestPureScopeComparator(unittest.TestCase):
         types = sorted(c.type for c in changes)
         self.assertEqual(types, ["added", "unchanged"])
 
+    def test_out_of_scope_handling(self) -> None:
+        v1 = [
+            _req("REQ-001", "Blog section", "feature", "out_of_scope", "blog section"),
+            _req("REQ-002", "Email login", "feature", "confirmed", "email login"),
+        ]
+        v2 = [
+            _req("REQ-001", "Blog section", "feature", "out_of_scope", "blog section"),
+            _req("REQ-002", "Email login", "feature", "out_of_scope", "email login"),
+        ]
+        changes = compare_requirement_sets(v1, v2)
+        by_title = {c.title: c.type for c in changes}
+        self.assertEqual(by_title["Blog section"], "unchanged")
+        self.assertEqual(by_title["Email login"], "modified")
+
 
 class TestComparisonAPIEndpoints(unittest.TestCase):
     def setUp(self) -> None:

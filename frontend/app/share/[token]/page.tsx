@@ -134,7 +134,7 @@ export default function PublicSharePage() {
     source: "backend",
   };
 
-  const counts = activeVersion ? summary(activeVersion) : { confirmed: 0, unclear: 0, missing: 0 };
+  const counts = activeVersion ? summary(activeVersion) : { confirmed: 0, unclear: 0, missing: 0, out_of_scope: 0 };
   const items = activeVersion
     ? activeVersion.items.filter(item => filter === "all" || item.status === filter)
     : [];
@@ -381,7 +381,7 @@ export default function PublicSharePage() {
           <div className="panel-body">
             {questions.length ? (
               questions.map(q => (
-                <div className="question" key={q.id}>
+                <div className="question" key={q.questionId ?? q.id}>
                   <Badge status={q.priority ?? q.status} />
                   <span>{q.question}</span>
                 </div>

@@ -102,7 +102,7 @@ def _are_materially_equivalent(old_req: RequirementOut, new_req: RequirementOut)
     if _extract_numbers(old_req.source_quote) != _extract_numbers(new_req.source_quote):
         return False
 
-    if old_req.status == "missing" and new_req.status == "missing":
+    if old_req.status in ("missing", "out_of_scope") and new_req.status == old_req.status:
         return _sequence_ratio(old_title, new_title) >= 0.85
 
     if old_quote == new_quote and _sequence_ratio(old_title, new_title) >= 0.85:

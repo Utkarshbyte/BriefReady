@@ -1,0 +1,2 @@
+# Existing Python sources include CRLF blobs. Keep whitespace checks on their content.
+backend/app/**/*.py whitespace=trailing-space,space-before-tab,cr-at-eol

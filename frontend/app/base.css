@@ -641,3 +641,14 @@ small { font-size:13px }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; transition:none!important }
 }
+
+.resolution { padding:8px 12px 12px; font-size:14px; overflow-wrap:anywhere }
+.resolution summary { cursor:pointer; color:var(--muted); font-weight:600; width:fit-content }
+.resolution summary:hover { color:inherit }
+.resolution .field { display:grid; gap:7px; margin:12px 0 }
+.resolution .field textarea { min-height:68px; width:100%; font-size:14px }
+.resolution .actions { flex-wrap:wrap; justify-content:flex-start }
+.resolution small { display:block; margin-top:8px }
+.answer { padding:16px 0 }
+.answer+.answer { border-top:1px solid var(--line) }
+.badge.out_of_scope { color:var(--muted); border:1px solid var(--line) }
