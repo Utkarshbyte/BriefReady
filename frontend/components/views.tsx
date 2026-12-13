@@ -837,7 +837,7 @@ export function SettingsView({
   onRecheckBackend,
 }: {
   backendOnline: boolean | null;
-  onRecheckBackend: () => Promise<void>;
+  onRecheckBackend: () => Promise<boolean | void>;
 }) {
   const [diag, setDiag] = useState<BackendDiagnostics | null>(null);
   const [diagError, setDiagError] = useState("");
