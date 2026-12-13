@@ -1982,3 +1982,53 @@
 .nav-add:hover {
   border-color: var(--selected-border);
 }
+
+.upload-dropzone {
+  border: 1px dashed var(--field-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--field-bg);
+  transition: border-color .15s, background .15s;
+}
+
+.upload-dropzone.compact {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.upload-dropzone.dragging {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}
+
+.upload-dropzone-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.upload-trigger {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 13px;
+}
+
+.upload-hint {
+  font-size: 13px;
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.upload-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+}

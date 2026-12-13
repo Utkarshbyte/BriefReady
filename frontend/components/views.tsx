@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { BriefForgeLoader } from "./BriefForgeLoader";
-import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult, type BackendUserOut } from "../lib/api";
+import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult, type BackendUserOut, type BriefExportFormat } from "../lib/api";
 import {
-  clientQuestions, defaultBrief, diffVersions, downloadMarkdown, formatClientReply,
-  labels, mapBackendComparison, projectStatus, quoteRange, reviewStatuses, summary,
+  clientQuestions, defaultBrief, diffVersions, formatClientReply,
+  labels, mapBackendComparison, parseClientDocumentFile, projectStatus, quoteRange, reviewStatuses, summary,
 } from "../lib/review";
 import type { Project, ReviewStatus, ScopeChange, Version } from "../lib/review";
 
@@ -23,8 +23,103 @@ export function Icon({name}: {name: string}) {
   return <span className="icon" aria-hidden="true">{signs[name]}</span>;
 }
 
-export function Button({children,onClick,kind="subtle",icon}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string}) {
-  return <button type="button" className={"btn " + kind} onClick={onClick}>{icon && <Icon name={icon}/>} {children}</button>;
+export function Button({children,onClick,kind="subtle",icon,disabled=false}: {children:ReactNode;onClick:()=>void;kind?:string;icon?:string;disabled?:boolean}) {
+  return <button type="button" className={"btn " + kind} onClick={onClick} disabled={disabled}>{icon && <Icon name={icon}/>} {children}</button>;
+}
+
+function suggestProjectNameFromFilename(filename: string): string {
+  const base = filename.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  if (!base) return "";
+  return base.replace(/\b\w/g, char => char.toUpperCase()).slice(0, 80);
+}
+
+function DocumentDropzone({
+  backendOnline = false,
+  isAuthenticated = false,
+  disabled = false,
+  compact = false,
+  onParsed,
+  onError,
+}: {
+  backendOnline?: boolean;
+  isAuthenticated?: boolean;
+  disabled?: boolean;
+  compact?: boolean;
+  onParsed: (result: { filename: string; charCount: number; extractedText: string }) => void;
+  onError: (message: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [parsing, setParsing] = useState(false);
+  const [attached, setAttached] = useState<{ filename: string; charCount: number } | null>(null);
+
+  async function processFile(file: File | undefined | null) {
+    if (!file || disabled || parsing) return;
+    setParsing(true);
+    onError("");
+    try {
+      const parsed = await parseClientDocumentFile(file, { backendOnline, isAuthenticated });
+      setAttached({ filename: parsed.filename, charCount: parsed.charCount });
+      onParsed({
+        filename: parsed.filename,
+        charCount: parsed.charCount,
+        extractedText: parsed.extractedText,
+      });
+    } catch (err) {
+      setAttached(null);
+      onError(err instanceof Error ? err.message : "Could not parse the uploaded document.");
+    } finally {
+      setParsing(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div
+      className={"upload-dropzone" + (compact ? " compact" : "") + (dragging ? " dragging" : "")}
+      onDragOver={event => {
+        event.preventDefault();
+        if (!disabled && !parsing) setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        event.preventDefault();
+        setDragging(false);
+        void processFile(event.dataTransfer.files?.[0]);
+      }}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.docx,.md,.markdown,.txt"
+        hidden
+        disabled={disabled || parsing}
+        onChange={event => {
+          void processFile(event.target.files?.[0]);
+        }}
+      />
+      <div className="upload-dropzone-row">
+        <button
+          type="button"
+          className="btn subtle upload-trigger"
+          disabled={disabled || parsing}
+          onClick={() => inputRef.current?.click()}
+        >
+          <Icon name="file" />
+          {parsing ? "Parsing file…" : "Upload .pdf, .docx, .md"}
+        </button>
+        <span className="upload-hint">
+          {attached ? (
+            <span className="upload-chip">
+              <strong>{attached.filename}</strong> · {attached.charCount.toLocaleString()} chars
+            </span>
+          ) : (
+            "or drop a client spec file here"
+          )}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function Metric({value,label,icon,tone="",active=false,onClick}: {value:number;label:string;icon:string;tone?:string;active?:boolean;onClick?:()=>void}) {
@@ -37,10 +132,12 @@ export function ProjectTile({project}:{project:Project}) {
   return <span className={"tile " + project.tone} aria-hidden="true">{initials}</span>;
 }
 
-export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQuestions,onPin,onDelete}:{
+export function Dashboard({projects,sample,backendOnline=false,isAuthenticated=false,onNew,onSample,onOpen,onCompare,onQuestions,onPin,onDelete}:{
   projects:Project[];
   sample:Project;
-  onNew:(request:string)=>void;
+  backendOnline?:boolean;
+  isAuthenticated?:boolean;
+  onNew:(request:string, suggestedName?:string)=>void;
   onSample:(target?:Project, filter?:Filter)=>void;
   onOpen:(project:Project)=>void;
   onCompare:()=>void;
@@ -50,6 +147,8 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
 }) {
   const [query,setQuery] = useState("");
   const [request,setRequest] = useState("");
+  const [suggestedName,setSuggestedName] = useState("");
+  const [uploadError,setUploadError] = useState("");
   const [statusFilter,setStatusFilter] = useState<"all" | "review" | "ready">("all");
   const [pinnedOnly,setPinnedOnly] = useState(false);
   const [layoutMode,setLayoutMode] = useState<"grid" | "list">("grid");
@@ -94,11 +193,23 @@ export function Dashboard({projects,sample,onNew,onSample,onOpen,onCompare,onQue
       <form className="intake-card" onSubmit={event=>{
         event.preventDefault();
         const source = request.trim();
-        if (source) onNew(source);
+        if (source) onNew(source, suggestedName || undefined);
       }}>
-        <label htmlFor="dashboard-request"><span className="tile"><Icon name="file"/></span>Paste a client brief</label>
+        <label htmlFor="dashboard-request"><span className="tile"><Icon name="file"/></span>Paste or upload a client brief</label>
         <textarea ref={intake} id="dashboard-request" value={request} onChange={event=>setRequest(event.target.value)}
-          placeholder="Paste a client’s email, notes, or request…" maxLength={10000} required />
+          placeholder="Paste a client’s email, notes, or drop a .pdf, .docx, or .md spec below…" maxLength={50000} required />
+        <DocumentDropzone
+          compact
+          backendOnline={backendOnline}
+          isAuthenticated={isAuthenticated}
+          onParsed={result => {
+            setRequest(result.extractedText);
+            setSuggestedName(suggestProjectNameFromFilename(result.filename));
+            setUploadError("");
+          }}
+          onError={setUploadError}
+        />
+        {uploadError && <p className="form-error" role="alert">{uploadError}</p>}
         <button className="btn primary" type="submit" disabled={!request.trim()}><Icon name="plus"/> Review brief</button>
       </form>
     </section>
@@ -227,11 +338,12 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onRegenerateQuestions,onToggle,onCopy}:{
+export function Workspace({project,index,tab,initialFilter,exportingFormat=null,onTab,onVersion,onRevision,onCompare,onAudit,onDelete,onAnalyzeSample,onSaveBrief,onExport,onRegenerateQuestions,onToggle,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
   initialFilter:Filter;
+  exportingFormat?:BriefExportFormat | null;
   onTab:(tab:WorkspaceTab)=>void;
   onVersion:(version:number)=>void;
   onRevision:()=>void;
@@ -240,6 +352,7 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
   onDelete:()=>void;
   onAnalyzeSample?:()=>Promise<void>;
   onSaveBrief:(value:string)=>void;
+  onExport:(format:BriefExportFormat, draftBrief?:string)=>Promise<void>;
   onRegenerateQuestions?:()=>Promise<void>;
   onToggle:(id:string)=>void;
   onCopy:(value:string,label:string)=>void;
@@ -289,7 +402,14 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
     <div className="compare-controls"><label>Viewing <select className="select" value={index} onChange={event=>onVersion(Number(event.target.value))}><VersionOptions project={project}/></select></label></div>
     <div className="work-grid">
       {tab==="review" && <section className="panel" aria-labelledby="review-title">
-        <div className="panel-head"><div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div></div>
+        <div className="panel-head">
+          <div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div>
+          <div className="actions">
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("docx")}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
+          </div>
+        </div>
         <div className="panel-body">
           <div className="filters" aria-label="Filter requirements">
             {(["all",...reviewStatuses] as Filter[]).map(key=><button key={key} type="button" className="filter" aria-pressed={key===filter} onClick={()=>{setFilter(key);setSelectedId("");}}>{key==="all" ? "All" : labels[key]} <span>{key==="all" ? version.items.length : counts[key]}</span></button>)}
@@ -305,11 +425,17 @@ export function Workspace({project,index,tab,initialFilter,onTab,onVersion,onRev
       {tab==="brief" && <section className="panel">
         <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
         <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" value={brief} onChange={event=>setBrief(event.target.value)}/></div>
-          <div className="actions"><Button kind="primary" icon="check" onClick={()=>onSaveBrief(brief)}>Save brief</Button><Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button><Button icon="file" onClick={()=>downloadMarkdown(`${project.name.toLowerCase().replace(/[^a-z0-9]+/g,"-") || "brief"}-v${index+1}.md`,brief)}>Export .md</Button></div>
+          <div className="actions">
+            <Button kind="primary" icon="check" onClick={()=>onSaveBrief(brief)}>Save brief</Button>
+            <Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button>
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf", brief)}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("docx", brief)}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
+            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md", brief)}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
+          </div>
         </div>
       </section>}
       {tab==="questions" && <section className="panel">
-        <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}</div></div>
+        <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}<Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button><Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button></div></div>
         <div className="panel-body">{questions.length ? questions.map(item=><div className="question" key={item.id}><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}
       <SourcePanel version={version} index={index} selected={selected}/>
@@ -489,31 +615,33 @@ export function Audit({project,index,onClose}:{project:Project;index:number;onCl
   </Modal>;
 }
 
-export function RequestForm({project,initialRequest="",backendOnline=false,isAuthenticated=false,onClose,onSubmit}:{
+export function RequestForm({project,initialRequest="",initialName="",backendOnline=false,isAuthenticated=false,onClose,onSubmit}:{
   project?:Project;
   initialRequest?:string;
+  initialName?:string;
   backendOnline?:boolean;
   isAuthenticated?:boolean;
   onClose:()=>void;
   onSubmit:(source:string,name:string)=>Promise<void>;
 }) {
+  const [name,setName] = useState(initialName);
+  const [requestText,setRequestText] = useState(initialRequest);
   const [pending,setPending] = useState(false);
   const [error,setError] = useState("");
   const cancelled = useRef(false);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const raw = new FormData(event.currentTarget);
-    const request = String(raw.get("request") ?? "").trim();
-    const name = String(raw.get("name") ?? "").trim();
-    if (!request || (!project && !name)) {
-      setError(!request?"Paste a client request to continue.":"Enter a project name.");
+    const request = requestText.trim();
+    const projectName = name.trim();
+    if (!request || (!project && !projectName)) {
+      setError(!request?"Paste or upload a client request to continue.":"Enter a project name.");
       return;
     }
     setPending(true);
     setError("");
     try {
-      if (!cancelled.current) await onSubmit(request,name);
+      if (!cancelled.current) await onSubmit(request,projectName);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The request could not be reviewed. Try again.");
       setPending(false);
@@ -526,13 +654,28 @@ export function RequestForm({project,initialRequest="",backendOnline=false,isAut
   }
   return <Modal title={project?"Add a client revision":"New project"} subtitle={project?.name} onClose={close}>
     <form onSubmit={submit}><div className="panel-body">
-      {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
-      <div className="field"><label htmlFor="request">Client request</label><textarea id="request" name="request" defaultValue={initialRequest} placeholder="Paste the client’s wording here…" required maxLength={10000}/></div>
+      {!project && <div className="field"><label htmlFor="project-name">Project name</label><input id="project-name" name="name" value={name} onChange={event=>setName(event.target.value)} placeholder="e.g. Northstar Studio" required maxLength={80}/></div>}
+      <div className="field">
+        <label htmlFor="request">Client request</label>
+        <DocumentDropzone
+          backendOnline={backendOnline}
+          isAuthenticated={isAuthenticated}
+          disabled={pending}
+          onParsed={result => {
+            setRequestText(result.extractedText);
+            if (!project && !name.trim()) {
+              setName(suggestProjectNameFromFilename(result.filename));
+            }
+          }}
+          onError={setError}
+        />
+        <textarea id="request" name="request" value={requestText} onChange={event=>setRequestText(event.target.value)} placeholder="Paste the client’s wording here or upload a .pdf, .docx, or .md file above…" required maxLength={50000}/>
+      </div>
       <p className="form-note">
         {backendOnline && isAuthenticated && (!project || project.source === "backend")
-          ? "Requests are analyzed by FastAPI + Gemini and saved to your encrypted workspace."
+          ? "Requests and uploaded specs are analyzed by FastAPI + Gemini and saved to your encrypted workspace."
           : backendOnline && !isAuthenticated
-            ? "Guest preview: reviewed locally in this browser. Use Log in, Sign up, or Demo (top right) for Gemini & encrypted storage."
+            ? "Guest preview: reviewed locally in this browser. Use Log in, Sign up, or Demo (top right) for PDF/DOCX parsing, Gemini, & encrypted storage."
             : "Offline demo requests are reviewed locally and kept in this browser."}
       </p>
       {pending && <BriefForgeLoader expectedSeconds={5} label="Analyzing with Gemini…" />}
