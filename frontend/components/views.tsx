@@ -393,7 +393,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   return <>
     <div className="page-head">
       <div><div className="title-line"><h1>{project.name}</h1><Badge status={projectStatus(version)}/></div><p>{project.client}</p></div>
-      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}{onShare && <Button onClick={onShare} icon="copy">Share</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button></div>
+      <div className="actions">{onAnalyzeSample && <Button kind="primary" icon="audit" onClick={runSampleGemini}>{analyzingSample ? "Analyzing…" : "Analyze with Gemini"}</Button>}<Button onClick={onAudit} icon="audit">Transparency</Button><Button onClick={onDelete} icon="close">Delete</Button><Button onClick={onRevision} kind={onAnalyzeSample ? "subtle" : "primary"} icon="plus">Add revision</Button>{onShare && <Button onClick={onShare} icon="copy">Share</Button>}</div>
     </div>
     {analyzingSample && <BriefForgeLoader expectedSeconds={5} label={`Analyzing ${project.name} with Gemini…`} />}
     <div className="tabs" aria-label="Project workspace sections">
