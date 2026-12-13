@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { BriefForgeLoader } from "./BriefForgeLoader";
-import { API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult, type BackendUserOut, type BriefExportFormat } from "../lib/api";
+import { type Resolution, API_BASE_URL, api, type BackendDiagnostics, type BackendGeminiTestResult, type BackendUserOut, type BriefExportFormat } from "../lib/api";
 import {
   clientQuestions, defaultBrief, diffVersions, formatClientReply,
   labels, mapBackendComparison, parseClientDocumentFile, projectStatus, quoteRange, reviewStatuses, summary,
 } from "../lib/review";
-import type { Project, ReviewStatus, ScopeChange, Version } from "../lib/review";
+import type { Requirement, Project, ReviewStatus, ScopeChange, Version } from "../lib/review";
 
 export type Filter = "all" | ReviewStatus;
 export type WorkspaceTab = "review" | "brief" | "questions";
@@ -338,7 +338,67 @@ function SourcePanel({version,index,selected}:{version:Version;index:number;sele
   </aside>;
 }
 
-export function Workspace({project,index,tab,initialFilter,exportingFormat=null,onTab,onVersion,onRevision,onCompare,onAudit,onShare,onDelete,onAnalyzeSample,onSaveBrief,onExport,onRegenerateQuestions,onToggle,onCopy}:{
+type EditProps = {
+  item: Requirement;
+  disabled: boolean;
+  remote: boolean;
+  onResolve: (change: Resolution) => Promise<boolean>;
+};
+
+function Decision({item, disabled, remote, onResolve}: EditProps) {
+  const [draft, setDraft] = useState<string>();
+  const note = draft ?? item.note ?? "";
+  const id = remote ? item.dbId : item.id;
+  const open = item.status === "missing" || item.status === "unclear";
+  async function save(status?: ReviewStatus) {
+    if (!id) return;
+    if (await onResolve({kind: "requirements", id, status, decision_note: note.trim() || null})) setDraft(undefined);
+  }
+  return <details className="resolution">
+    <summary>{open ? "Resolve" : "Review decision"}</summary>
+    <label className="field">Decision note
+      <textarea disabled={disabled || !id} rows={2} maxLength={5000} value={note}
+        placeholder={open ? "Required to confirm this requirement" : "Record the decision"}
+        onChange={event => setDraft(event.target.value)}/>
+    </label>
+    <div className="actions">
+      {open && <Button kind="primary" disabled={disabled || !id || !note.trim()} onClick={()=>save("confirmed")}>Confirm</Button>}
+      {!open && <>
+        <Button disabled={disabled || !id} onClick={()=>save("unclear")}>Reopen as unclear</Button>
+        <Button disabled={disabled || !id} onClick={()=>save("missing")}>Reopen as missing</Button>
+      </>}
+      {item.status !== "out_of_scope" && <Button disabled={disabled || !id} onClick={()=>save("out_of_scope")}>Out of scope</Button>}
+      <Button disabled={disabled || !id || note.trim() === (item.note ?? "")} onClick={()=>save()}>Save note</Button>
+    </div>
+  </details>;
+}
+
+function Answer({item, disabled, remote, onResolve}: EditProps) {
+  const [draft, setDraft] = useState<string>();
+  const answer = draft ?? item.answer ?? "";
+  const id = remote ? item.questionDbId : item.id;
+  const open = item.status === "missing" || item.status === "unclear";
+  async function save(confirm = false, clear = false) {
+    if (!id) return;
+    if (await onResolve({kind: "questions", id, answer: clear ? null : answer.trim(),
+      confirm_requirement: confirm, decision_note: confirm ? answer.trim() : undefined})) setDraft(undefined);
+  }
+  return <div className="resolution answer">
+    <div className="actions"><Badge status={item.priority ?? item.status}/><strong>{item.title}</strong>{item.answer && <Badge status="confirmed">Answered</Badge>}</div>
+    <label className="field">{item.question}
+      <textarea rows={2} disabled={disabled || !id} maxLength={5000} placeholder="Client answer"
+        value={answer} onChange={event=>setDraft(event.target.value)}/>
+    </label>
+    <div className="actions">
+      <Button disabled={disabled || !id || !answer.trim() || answer.trim() === item.answer} onClick={()=>save()}>Save answer</Button>
+      {open && <Button kind="primary" disabled={disabled || !id || !answer.trim()} onClick={()=>save(true)}>Save &amp; Confirm</Button>}
+      {item.answer && <Button disabled={disabled || !id} onClick={()=>save(false,true)}>Clear answer</Button>}
+    </div>
+    {open && <small className="muted">Save &amp; Confirm uses this answer as the decision note for the whole requirement.</small>}
+  </div>;
+}
+
+export function Workspace({project,index,tab,initialFilter,exportingFormat=null,onTab,onVersion,onRevision,onCompare,onAudit,onShare,onDelete,onAnalyzeSample,onSaveBrief,onExport,onRegenerateQuestions,onResolve,onDraft,saving,onCopy}:{
   project:Project;
   index:number;
   tab:WorkspaceTab;
@@ -355,13 +415,19 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   onSaveBrief:(value:string)=>void;
   onExport:(format:BriefExportFormat, draftBrief?:string)=>Promise<void>;
   onRegenerateQuestions?:()=>Promise<void>;
-  onToggle:(id:string)=>void;
+  onResolve: EditProps["onResolve"];
+  onDraft:(value:string)=>void;
+  saving:boolean;
   onCopy:(value:string,label:string)=>void;
 }) {
   const version = project.versions[index];
   const [filter,setFilter] = useState<Filter>(initialFilter);
   const [selectedId,setSelectedId] = useState("");
-  const [brief,setBrief] = useState(version.brief ?? defaultBrief(project,version));
+  const brief = version.draft ?? version.brief ?? defaultBrief(project,version);
+  const conflict = /^(<<<<<<< Your draft|>>>>>>> Updated brief)$/m.test(brief);
+  const disabled = saving || exportingFormat !== null;
+  const remote = project.source === "backend";
+  const edit = {onResolve, disabled, remote};
   const [regenerating,setRegenerating] = useState(false);
   const [analyzingSample,setAnalyzingSample] = useState(false);
   const counts = summary(version);
@@ -369,6 +435,7 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
   const selected = version.items.find(item=>item.id===selectedId);
   const deliverables = version.items.filter(item=>item.status==="confirmed" && item.deliverable!==false);
   const questions = clientQuestions(version);
+  const pending = questions.filter(q => !q.answer && (q.status === "unclear" || q.status === "missing"));
 
   async function runSampleGemini() {
     if (!onAnalyzeSample || analyzingSample) return;
@@ -401,14 +468,16 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
       <button type="button" className="tab" onClick={onCompare}>Scope compare</button>
     </div>
     <div className="compare-controls"><label>Viewing <select className="select" value={index} onChange={event=>onVersion(Number(event.target.value))}><VersionOptions project={project}/></select></label></div>
+    {saving && <p role="status" className="form-note">Saving changes…</p>}
+    {conflict && <p role="alert" className="form-note">Overlapping brief edits. Review both versions in Editable brief and remove the conflict markers before saving.</p>}
     <div className="work-grid">
       {tab==="review" && <section className="panel" aria-labelledby="review-title">
         <div className="panel-head">
           <div><h2 id="review-title">Requirements</h2><p>Trace each decision back to the original request.</p></div>
           <div className="actions">
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("docx")}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("docx")}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
           </div>
         </div>
         <div className="panel-body">
@@ -417,27 +486,30 @@ export function Workspace({project,index,tab,initialFilter,exportingFormat=null,
           </div>
           {items.length ? items.map(item=>{
             const linked = quoteRange(version,item)!==null;
-            const body = <><span className="req-head"><strong>{item.title}</strong><Badge status={item.status}/></span><span className="muted">{item.detail}</span>{linked && <span className="quote-caption">“{item.quote}”</span>}</>;
-            return linked ? <button key={item.id} className={"requirement " + (selectedId===item.id?"selected":"")} data-quote="" type="button" onClick={()=>setSelectedId(item.id)} aria-controls="source-text" aria-pressed={selectedId===item.id}>{body}</button> : <div key={item.id} className="requirement">{body}</div>;
+            const body = <><span className="req-head"><strong>{item.title}</strong><Badge status={item.status}/></span><span className="muted">{item.note || item.detail}</span>{linked && <span className="quote-caption">“{item.quote}”</span>}</>;
+            return <div key={item.dbId ?? item.id}>
+              {linked ? <button key={item.id} className={"requirement " + (selectedId===item.id?"selected":"")} data-quote="" type="button" onClick={()=>setSelectedId(item.id)} aria-controls="source-text" aria-pressed={selectedId===item.id}>{body}</button> : <div key={item.id} className="requirement">{body}</div>}
+              <Decision item={item} {...edit}/>
+            </div>;
           }) : <p className="empty">No requirements with this status.</p>}
-          {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} onChange={()=>onToggle(item.id)}/>{item.detail}</label>)}</div>}
+          {deliverables.length>0 && <div className="checklist"><h3>Deliverables checklist</h3>{deliverables.map(item=><label key={item.id}><input type="checkbox" checked={version.checked?.includes(item.id) ?? false} disabled={disabled || (remote && !item.dbId)} onChange={event=>onResolve({kind:"requirements",id:remote ? item.dbId! : item.id,deliverable_checked:event.target.checked})}/>{item.title}</label>)}</div>}
         </div>
       </section>}
       {tab==="brief" && <section className="panel">
         <div className="panel-head"><div><h2>Editable brief</h2><p>Draft for v{index+1}</p></div></div>
-        <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" value={brief} onChange={event=>setBrief(event.target.value)}/></div>
+        <div className="panel-body"><div className="field"><label htmlFor="brief-editor">Brief text</label><textarea id="brief-editor" className="editor" disabled={disabled} value={brief} onChange={event=>onDraft(event.target.value)}/></div>
           <div className="actions">
-            <Button kind="primary" icon="check" onClick={()=>onSaveBrief(brief)}>Save brief</Button>
+            <Button kind="primary" icon="check" disabled={disabled || conflict || !brief.trim() || brief.length>100000} onClick={()=>onSaveBrief(brief)}>Save brief</Button>
             <Button icon="copy" onClick={()=>onCopy(brief,"Brief")}>Copy brief</Button>
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf", brief)}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("docx", brief)}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
-            <Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md", brief)}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("pdf", brief)}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("docx", brief)}>{exportingFormat==="docx" ? "Exporting…" : "Export DOCX"}</Button>
+            <Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("md", brief)}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button>
           </div>
         </div>
       </section>}
       {tab==="questions" && <section className="panel">
-        <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,questions),"Client reply")}>Copy client reply</Button>}{questions.length>0 && <Button icon="copy" onClick={()=>onCopy(questions.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}<Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button><Button icon="file" disabled={exportingFormat !== null} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button></div></div>
-        <div className="panel-body">{questions.length ? questions.map(item=><div className="question" key={item.id}><Badge status={item.priority ?? item.status}/><span>{item.question}</span></div>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
+        <div className="panel-head"><div><h2>Client questions</h2><p>Questions to settle before work starts.</p></div><div className="actions">{onRegenerateQuestions && <Button icon="clock" disabled={disabled || regenerating} onClick={regenerate}>{regenerating ? "Regenerating…" : "Regenerate"}</Button>}{pending.length>0 && <Button icon="copy" onClick={()=>onCopy(formatClientReply(project.name,index+1,pending),"Client reply")}>Copy client reply</Button>}{pending.length>0 && <Button icon="copy" onClick={()=>onCopy(pending.map((item,i)=>`${i+1}. ${item.question}`).join("\n"),"Questions")}>Copy list</Button>}<Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("pdf")}>{exportingFormat==="pdf" ? "Exporting…" : "Export PDF"}</Button><Button icon="file" disabled={disabled || conflict} onClick={()=>void onExport("md")}>{exportingFormat==="md" ? "Exporting…" : "Export .md"}</Button></div></div>
+        <div className="panel-body">{questions.length ? questions.map(item=><Answer key={item.questionDbId ?? item.id} item={item} {...edit}/>) : <p className="muted">There are no follow-up questions in this version.</p>}</div>
       </section>}
       <SourcePanel version={version} index={index} selected={selected}/>
     </div>
@@ -608,7 +680,7 @@ export function Audit({project,index,onClose}:{project:Project;index:number;onCl
   return <Modal title="Transparency" subtitle={`${project.name} · v${index+1}`} drawer onClose={onClose}>
     <div className="panel-body">
       <p className="muted">{version.engine==="local" ? "This draft uses a limited browser-local review." : version.engine==="remote" ? "This draft was analyzed by FastAPI + Gemini and verified deterministically." : "This sample uses hand-authored review data."} Quoted evidence is matched against the original request.</p>
-      <div className="audit"><strong>Review summary</strong><p>{counts.confirmed} confirmed · {counts.unclear} unclear · {counts.missing} missing{version.unverifiedQuotes ? ` · ${version.unverifiedQuotes} unverified` : ""}</p></div>
+      <div className="audit"><strong>Review summary</strong><p>{counts.confirmed} confirmed · {counts.unclear} unclear · {counts.missing} missing · {counts.out_of_scope} out of scope{version.unverifiedQuotes ? ` · ${version.unverifiedQuotes} unverified` : ""}</p></div>
       <div className="audit"><strong>Source links</strong><p>{linked.length} exact source {linked.length===1?"match":"matches"}. Character ranges are zero-based.</p></div>
       {linked.map(({item,range})=><div className="audit" key={item.id}><strong>{item.title}</strong><p>“{item.quote}”</p><small>Characters {range.start}–{range.end} (end exclusive){item.multipleMatches ? " · Multiple matches in source" : ""}</small></div>)}
       <div className="audit"><strong>Your edits</strong><p>{project.source === "backend" ? "Brief edits are persisted separately in the backend database without altering the original request." : "Brief edits are saved separately from the original wording in this browser."}</p></div>

@@ -77,6 +77,10 @@ class Requirement(Base):
     evidence_verified = Column(Boolean, nullable=False, default=False)
     evidence_spans_json = Column(Text, nullable=False, default="[]")
     reason = Column(Text, nullable=True)
+    decision_note = Column(Text, nullable=True)
+    resolved_at = Column(DateTime, nullable=True)
+    manually_confirmed = Column(Boolean, nullable=False, default=False)
+    deliverable_checked = Column(Boolean, nullable=False, default=False)
 
     analysis = relationship("Analysis", back_populates="requirements")
 
@@ -90,6 +94,8 @@ class Question(Base):
     requirement_code = Column(String, nullable=False)
     question = Column(Text, nullable=False)
     priority = Column(String, nullable=False)
+    answer = Column(Text, nullable=True)
+    answered_at = Column(DateTime, nullable=True)
 
     analysis = relationship("Analysis", back_populates="questions")
 
@@ -101,6 +107,9 @@ class Brief(Base):
     project_id = Column(String, ForeignKey("projects.id"), nullable=False)
     version_id = Column(String, ForeignKey("request_versions.id"), nullable=True)
     content = Column(EncryptedText, nullable=False)
+    version = Column(Integer, nullable=False, default=1)
+    # Check the version in the UPDATE itself, including simultaneous saves.
+    __mapper_args__ = {"version_id_col": version, "version_id_generator": False}
     updated_at = Column(
         DateTime,
         default=lambda: datetime.now(timezone.utc),

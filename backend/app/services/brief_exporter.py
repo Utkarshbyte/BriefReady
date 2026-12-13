@@ -27,9 +27,20 @@ def _sorted_questions(questions: list[QuestionOut]) -> list[QuestionOut]:
 
 
 def _format_evidence_summary(req: RequirementOut) -> str:
+    decision_suffix = (
+        f" | Decision: {req.decision_note.strip()}"
+        if req.decision_note and req.decision_note.strip()
+        else ""
+    )
+
+    if req.status == "out_of_scope":
+        base = "Out of scope"
+        reason_part = f" -- {req.reason}" if req.reason else ""
+        return f"{base}{reason_part}{decision_suffix}"
+
     if req.status == "missing":
         base = "Missing from client request"
-        return f"{base} -- {req.reason}" if req.reason else base
+        return f"{base} -- {req.reason}{decision_suffix}" if req.reason else f"{base}{decision_suffix}"
 
     if req.evidence_verified and req.evidence_spans:
         span = req.evidence_spans[0]
@@ -37,13 +48,24 @@ def _format_evidence_summary(req: RequirementOut) -> str:
         multi = " (multiple matches)" if any(s.multiple_matches for s in req.evidence_spans) else ""
         quote_part = f'"{req.source_quote}"' if req.source_quote else ""
         reason_part = f" | Note: {req.reason}" if req.reason else ""
-        return f"Verified {offset}{multi}: {quote_part}{reason_part}".strip()
+        manual_part = " [Manually confirmed]" if req.manually_confirmed else ""
+        return f"Verified {offset}{multi}{manual_part}: {quote_part}{reason_part}{decision_suffix}".strip()
+
+    if req.manually_confirmed:
+        quote_part = f' (unverified quote: "{req.source_quote}")' if req.source_quote else ""
+        return f"Manually confirmed (not verbatim in source){quote_part}{decision_suffix}"
 
     if req.source_quote:
         reason_part = f" | {req.reason}" if req.reason else ""
-        return f'Unverified quote: "{req.source_quote}"{reason_part}'
+        return f'Unverified quote: "{req.source_quote}"{reason_part}{decision_suffix}'
 
-    return req.reason or "No verbatim quote matched"
+    return (req.reason or "No verbatim quote matched") + decision_suffix
+
+
+def _format_question_text(q: QuestionOut) -> str:
+    if q.answer and q.answer.strip():
+        return f"{q.question} | Client answer: {q.answer.strip()}"
+    return q.question
 
 
 def _strip_inline_markdown(text: str) -> str:
@@ -95,11 +117,12 @@ def export_brief_markdown(
         "",
         f"- **Version:** v{version_number} (`{analysis.version_id}`)",
         f"- **Analysis ID:** `{analysis.analysis_id}` ({analysis.status})",
+        f"- **Readiness:** {analysis.readiness.upper()}",
         f"- **Exported:** {stamp}",
         (
             f"- **Summary:** {analysis.summary.confirmed} confirmed · "
             f"{analysis.summary.unclear} unclear · {analysis.summary.missing} missing · "
-            f"{verified_count} verified quotes"
+            f"{analysis.summary.out_of_scope} out of scope · {verified_count} verified quotes"
         ),
         "",
         "---",
@@ -120,7 +143,7 @@ def export_brief_markdown(
         for req in analysis.requirements:
             lines.append(
                 f"| {_md_cell(req.id)} | {_md_cell(req.title)} | {_md_cell(req.category)} | "
-                f"{_md_cell(req.status.upper())} | {_md_cell(_format_evidence_summary(req))} |"
+                f"{_md_cell(req.status.replace('_', ' ').upper())} | {_md_cell(_format_evidence_summary(req))} |"
             )
     else:
         lines.append("| - | No requirements extracted yet. | - | - | - |")
@@ -136,7 +159,7 @@ def export_brief_markdown(
         for q in questions:
             lines.append(
                 f"| {_md_cell(q.id)} | {_md_cell(q.priority.upper())} | "
-                f"{_md_cell(q.requirement_id)} | {_md_cell(q.question)} |"
+                f"{_md_cell(q.requirement_id)} | {_md_cell(_format_question_text(q))} |"
             )
     else:
         lines.append("No open client questions for this version.")
@@ -211,23 +234,27 @@ def export_brief_docx(
     meta = doc.add_paragraph()
     meta.paragraph_format.space_after = Pt(10)
     meta_run = meta.add_run(
-        f"Client Scope Brief  |  Version v{version_number} ({analysis.version_id})  |  Exported {stamp}"
+        f"Client Scope Brief  |  Version v{version_number} ({analysis.version_id})  |  "
+        f"Readiness: {analysis.readiness.upper()}  |  Exported {stamp}"
     )
     meta_run.font.size = Pt(9.5)
     meta_run.font.color.rgb = RGBColor(0x55, 0x62, 0x58)
 
     # Summary cards row
-    summary_table = doc.add_table(rows=1, cols=4)
-    summary_table.autofit = False
-    summary_data = [
+    summary_cards = [
         ("CONFIRMED", str(analysis.summary.confirmed), "E8F5E9"),
         ("UNCLEAR", str(analysis.summary.unclear), "FFF4E0"),
         ("MISSING", str(analysis.summary.missing), "FDECEC"),
         ("VERIFIED QUOTES", str(verified_count), "EDF2FB"),
     ]
-    for idx, (label, val, fill) in enumerate(summary_data):
+    if analysis.summary.out_of_scope > 0:
+        summary_cards.insert(3, ("OUT OF SCOPE", str(analysis.summary.out_of_scope), "F0EEF6"))
+    summary_table = doc.add_table(rows=1, cols=len(summary_cards))
+    summary_table.autofit = False
+    card_width = Inches(7.0 / len(summary_cards))
+    for idx, (label, val, fill) in enumerate(summary_cards):
         cell = summary_table.rows[0].cells[idx]
-        cell.width = Inches(1.75)
+        cell.width = card_width
         _set_cell_shading(cell, fill)
         _set_cell_margins(cell, top=90, bottom=90, left=120, right=120)
         p = cell.paragraphs[0]
@@ -301,7 +328,7 @@ def export_brief_docx(
                 req.id,
                 req.title,
                 req.category.title(),
-                req.status.upper(),
+                req.status.replace("_", " ").upper(),
                 _format_evidence_summary(req),
             ]
             row_fill = "F7F9F7" if r_idx % 2 == 1 else "FFFFFF"
@@ -347,7 +374,7 @@ def export_brief_docx(
 
         for q_idx, q in enumerate(questions):
             row = q_table.add_row()
-            values = [q.id, q.priority.upper(), q.requirement_id, q.question]
+            values = [q.id, q.priority.upper(), q.requirement_id, _format_question_text(q)]
             row_fill = "F7F9F7" if q_idx % 2 == 1 else "FFFFFF"
             for c_idx, val in enumerate(values):
                 cell = row.cells[c_idx]
@@ -420,21 +447,26 @@ def export_brief_pdf(
     pdf.cell(
         170,
         6,
-        _pdf_safe(f"Client Scope Brief  |  Version v{version_number} ({analysis.version_id})  |  Exported {stamp}"),
+        _pdf_safe(
+            f"Client Scope Brief  |  Version v{version_number} ({analysis.version_id})  |  "
+            f"Readiness: {analysis.readiness.upper()}  |  Exported {stamp}"
+        ),
         new_x="LMARGIN",
         new_y="NEXT",
     )
 
     # Summary strip
     pdf.set_y(43)
-    box_w = 43
-    gap = 2.66
     cards = [
         ("CONFIRMED", str(analysis.summary.confirmed), (232, 245, 233), (28, 94, 32)),
         ("UNCLEAR", str(analysis.summary.unclear), (255, 244, 224), (138, 90, 16)),
         ("MISSING", str(analysis.summary.missing), (253, 236, 236), (156, 43, 46)),
         ("VERIFIED QUOTES", str(verified_count), (237, 242, 251), (36, 72, 130)),
     ]
+    if analysis.summary.out_of_scope > 0:
+        cards.insert(3, ("OUT OF SCOPE", str(analysis.summary.out_of_scope), (240, 238, 246), (84, 56, 112)))
+    gap = 2.66
+    box_w = (180.0 - gap * (len(cards) - 1)) / len(cards)
     start_x = 15.0
     top_y = 43.0
     for idx, (lbl, val, bg, fg) in enumerate(cards):
@@ -517,7 +549,7 @@ def export_brief_pdf(
                 row.cell(_pdf_safe(req.id), style=body_style)
                 row.cell(_pdf_safe(req.title), style=body_style)
                 row.cell(_pdf_safe(req.category.title()), style=body_style)
-                row.cell(_pdf_safe(req.status.upper()), style=body_style)
+                row.cell(_pdf_safe(req.status.replace("_", " ").upper()), style=body_style)
                 row.cell(_pdf_safe(_format_evidence_summary(req)), style=body_style)
     else:
         write_wrapped("", 9.5, "No requirements extracted for this version.")
@@ -544,7 +576,7 @@ def export_brief_pdf(
                 row.cell(_pdf_safe(q.id), style=body_style)
                 row.cell(_pdf_safe(q.priority.upper()), style=body_style)
                 row.cell(_pdf_safe(q.requirement_id), style=body_style)
-                row.cell(_pdf_safe(q.question), style=body_style)
+                row.cell(_pdf_safe(_format_question_text(q)), style=body_style)
     else:
         write_wrapped("", 9.5, "No open client questions for this version.")
 

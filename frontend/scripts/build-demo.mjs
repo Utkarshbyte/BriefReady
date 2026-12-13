@@ -22,7 +22,7 @@ const result = await build({
   minify: true,
   jsx: "automatic",
   legalComments: "inline",
-  define: {"process.env.NODE_ENV": '"production"'},
+  define: {"process.env.NEXT_PUBLIC_API_URL": '""', "process.env.NODE_ENV": '"production"'},
   loader: {".woff": "dataurl", ".woff2": "dataurl"},
 });
 const css = result.outputFiles.find(file => file.path.endsWith(".css"))?.text;

@@ -17,6 +17,7 @@ function parseLocalDraft(source: string): Version {
         title: `Clarify “${match[0]}”`,
         detail: "Offline draft flagged ambiguous wording — run Gemini for full extraction.",
         status: "unclear",
+        question: `What would “${match[0]}” mean for this project?`,
         quote: line,
       });
     } else if (explicit.test(line)) {
@@ -37,6 +38,7 @@ function parseLocalDraft(source: string): Version {
       title: "Run Gemini to extract full scope",
       detail: "Click 'Analyze with Gemini' to extract requirements and questions.",
       status: "missing",
+      question: "Which deliverables should we include?",
     });
   }
 

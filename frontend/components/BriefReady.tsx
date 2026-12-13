@@ -5,7 +5,8 @@ import { Audit, AuthModal, Compare, Dashboard, Icon, ProjectTile, RequestForm, S
 import { LandingHome } from "./LandingHome";
 import { SpacetimeFabric } from "./SpacetimeFabric";
 import type { Filter, WorkspaceTab } from "./views";
-import { ApiError, api, type BackendUserOut, type BriefExportFormat } from "../lib/api";
+import { applyResolution, withDraft } from "../lib/resolution";
+import { ApiError, type Resolution, api, type BackendUserOut, type BriefExportFormat } from "../lib/api";
 import { samples } from "../lib/samples";
 import {
   addAndAnalyzeBackendRevision,
@@ -15,7 +16,7 @@ import {
   defaultBrief,
   downloadBlob,
   downloadMarkdown,
-  hydrateBackendProjects,
+  hydrateBackendProjects, loadVersion,
   readProjects,
   reviewProvider,
   saveProjects,
@@ -84,6 +85,7 @@ export function BriefReady() {
   const [newRequest, setNewRequest] = useState("");
   const [newProjectName, setNewProjectName] = useState("");
   const [exportingFormat, setExportingFormat] = useState<BriefExportFormat | null>(null);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [theme, setTheme] = useState<Theme>(defaultTheme);
   const timer = useRef<ReturnType<typeof setTimeout>>(null);
@@ -110,10 +112,10 @@ export function BriefReady() {
         setCurrentUser(user);
         const remoteProjects = await hydrateBackendProjects();
         if (!active) return;
-        const localOnly = localProjects.filter(p => p.source !== "backend");
-        setProjects([...remoteProjects, ...localOnly]);
+        setProjects(current => [...remoteProjects, ...current.filter(p => p.source !== "backend")]);
         if (remoteProjects.length > 0) {
           setProjectId(remoteProjects[0].id);
+          setVersion(0);
         }
       } catch {
         // Not signed in yet; user can browse freely or use Log in / Sign up / Demo.
@@ -152,18 +154,54 @@ export function BriefReady() {
     else if (confirmation) announce(confirmation);
   }
 
-  function updateVersion(change: (version: Version) => Version, confirmation?: string) {
-    commit(
-      projects.map(item =>
-        item.id !== project.id
-          ? item
-          : {
-              ...item,
-              versions: item.versions.map((snapshot, index) => (index === version ? change(snapshot) : snapshot)),
-            },
-      ),
-      confirmation,
-    );
+  function updateVersion(change: (v: Version) => Version) {
+    const snapshot = project.versions[version];
+    setProjects(current => current.map(p => {
+      if (p.id !== project.id || p.versions[version] !== snapshot) return p;
+      return { ...p, versions: p.versions.map(v => v === snapshot ? change(v) : v) };
+    }));
+  }
+
+  async function mutate(action: (v: Version) => Promise<Version>, notice: string) {
+    if (saving || exportingFormat) return false;
+    const snapshot = project.versions[version];
+    setSaving(true);
+    try {
+      if (project.source === "backend" && (!currentUser || !backendOnline || !snapshot.analysisId)) {
+        throw new Error("Reconnect and sign in to edit this version.");
+      }
+      const next = await action(snapshot);
+      if (project.source === "backend") {
+        updateVersion(() => next);
+        announce(notice);
+      } else {
+        commit(projects.map(p => p !== project ? p : {
+          ...p, versions: p.versions.map(v => v === snapshot ? next : v),
+        }), notice);
+      }
+      return true;
+    } catch (err) {
+      if (handleAuthError(err)) return false;
+      if (err instanceof ApiError && err.status === 409 && snapshot.versionId) {
+        try {
+          const latest = await loadVersion(project.id, snapshot);
+          updateVersion(v => withDraft(project, v, latest));
+          announce("Changes detected. Latest version loaded. Review and retry your edit.");
+        } catch (refreshError) {
+          if (!handleAuthError(refreshError)) announce("Conflict. Could not refresh. Copy your draft before reloading.");
+        }
+      } else announce(err instanceof Error ? err.message : "Could not save changes.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function resolve(change: Resolution) {
+    return mutate(async v => {
+      const result = project.source === "backend" ? await api.resolve(change, v.briefVersion) : undefined;
+      return applyResolution(project, v, change, result);
+    }, "Changes saved.");
   }
 
   function navigate(
@@ -254,11 +292,15 @@ export function BriefReady() {
     const canUseBackend = Boolean(currentUser && (!revision || project.source === "backend"));
     const useBackend = canUseBackend && Boolean(backendOnline || (await recheckBackend()));
 
+    if (revision && project.source === "backend" && !useBackend) throw new Error("Reconnect and sign in to add a revision.");
     if (useBackend) {
       try {
         const next = revision
           ? await addAndAnalyzeBackendRevision(project.id, source)
           : await createAndAnalyzeBackendProject(name, source);
+        if (revision) {
+          next.versions = next.versions.map(v => project.versions.find(old => old.versionId === v.versionId) ?? v);
+        }
         const updated = revision ? projects.map(item => (item.id === next.id ? next : item)) : [next, ...projects];
         commit(updated, revision ? "Revision analyzed with Gemini." : "Project created & analyzed with Gemini.");
         setDialog(null);
@@ -291,28 +333,23 @@ export function BriefReady() {
     navigate(revision && view === "compare" ? "compare" : "workspace", next);
   }
 
-  async function handleSaveBrief(value: string) {
-    const snapshot = project.versions[version];
-    if (project.source === "backend" && backendOnline && currentUser) {
-      try {
-        let briefId = snapshot?.briefId;
-        if (!briefId) {
-          const generated = await api.generateBrief(project.id, snapshot?.versionId);
-          briefId = generated.id;
-        }
-        const saved = await api.updateBrief(briefId, value);
-        updateVersion(
-          v => ({ ...v, brief: saved.content, briefId: saved.id }),
-          "Brief saved to backend.",
-        );
-        return;
-      } catch (err) {
-        if (handleAuthError(err)) return;
-        announce(err instanceof Error ? err.message : "Could not save brief to backend.");
-        return;
+  function handleSaveBrief(value: string) {
+    return mutate(async v => {
+      if (!value.trim() || value.length > 100000) throw new Error("Enter 1 to 100,000 characters.");
+      if (project.source !== "backend") return { ...v, brief: value, draft: undefined };
+      let id = v.briefId;
+      let expected = v.briefVersion;
+      if (!id) {
+        const generated = await api.generateBrief(project.id, v.versionId);
+        if (generated.version_id !== v.versionId || generated.project_id !== project.id) throw new Error("Version mismatch.");
+        id = generated.id;
+        expected = generated.version;
       }
-    }
-    updateVersion(v => ({ ...v, brief: value }), "Brief saved.");
+      if (!expected) throw new Error("Refresh to load the brief version.");
+      const saved = await api.updateBrief(id, value, expected);
+      if (saved.id !== id || saved.version_id !== v.versionId || saved.project_id !== project.id) throw new Error("Version mismatch.");
+      return { ...v, brief: saved.content, briefId: saved.id, briefVersion: saved.version, draft: undefined };
+    }, "Brief saved.");
   }
 
   async function handleExportBrief(format: BriefExportFormat, draftBrief?: string) {
@@ -324,17 +361,9 @@ export function BriefReady() {
         announce("Analyze this request version before exporting.");
         return;
       }
+      if (draftBrief !== undefined && draftBrief !== snapshot.brief && !(await handleSaveBrief(draftBrief))) return;
       setExportingFormat(format);
       try {
-        if (draftBrief !== undefined && draftBrief !== snapshot.brief) {
-          let briefId = snapshot.briefId;
-          if (!briefId) {
-            const generated = await api.generateBrief(project.id, snapshot.versionId);
-            briefId = generated.id;
-          }
-          const saved = await api.updateBrief(briefId, draftBrief);
-          updateVersion(v => ({ ...v, brief: saved.content, briefId: saved.id }));
-        }
         const { blob, filename } = await api.exportBrief(project.id, format, snapshot.versionId);
         downloadBlob(filename, blob);
         announce(`Downloaded ${format.toUpperCase()} scope brief.`);
@@ -360,38 +389,13 @@ export function BriefReady() {
   }
 
   async function handleRegenerateQuestions() {
-    const snapshot = project.versions[version];
-    if (project.source !== "backend" || !snapshot?.analysisId || !currentUser) return;
-    try {
-      const updatedQuestions = await api.regenerateQuestions(snapshot.analysisId);
-      const byReqId = new Map(updatedQuestions.map(q => [q.requirement_id, q]));
-      updateVersion(
-        v => ({
-          ...v,
-          items: v.items.map(item => {
-            const q = byReqId.get(item.id);
-            return q ? { ...item, question: q.question, questionId: q.id, priority: q.priority } : item;
-          }),
-        }),
-        "Clarification questions regenerated.",
-      );
-    } catch (err) {
-      if (handleAuthError(err)) return;
-      announce(err instanceof Error ? err.message : "Could not regenerate questions.");
-    }
+    await mutate(async v => ({
+      ...v, questions: await api.regenerateQuestions(v.analysisId!),
+    }), "Clarification questions regenerated.");
   }
 
   async function copyText(value: string, label: string) {
     announce((await copy(value)) ? `${label} copied.` : "Copy is unavailable in this preview.");
-  }
-
-  function toggle(id: string) {
-    updateVersion(snapshot => {
-      const checked = new Set(snapshot.checked);
-      if (checked.has(id)) checked.delete(id);
-      else checked.add(id);
-      return { ...snapshot, checked: [...checked] };
-    });
   }
 
   async function recheckBackend(): Promise<boolean> {
@@ -599,7 +603,7 @@ export function BriefReady() {
               )}
               {view === "workspace" && (
                 <Workspace
-                  key={`${project.id}-${version}-${initialFilter}`}
+                  key={`${project.id}-${version}-${project.versions[version].analysisId ?? "local"}-${initialFilter}`}
                   project={project}
                   index={version}
                   tab={tab}
@@ -619,7 +623,9 @@ export function BriefReady() {
                   onSaveBrief={handleSaveBrief}
                   onExport={handleExportBrief}
                   onRegenerateQuestions={project.source === "backend" && backendOnline && currentUser ? handleRegenerateQuestions : undefined}
-                  onToggle={toggle}
+                  onResolve={resolve}
+                  saving={saving}
+                  onDraft={draft => updateVersion(v => ({ ...v, draft }))}
                   onCopy={copyText}
                 />
               )}

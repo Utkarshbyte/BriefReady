@@ -13,7 +13,7 @@ export function getApiBaseUrl(): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
-export type BackendRequirementStatus = "confirmed" | "unclear" | "missing";
+export type BackendRequirementStatus = "confirmed" | "unclear" | "missing" | "out_of_scope";
 export type BackendRequirementCategory =
   | "objective"
   | "feature"
@@ -57,6 +57,12 @@ export interface BackendEvidenceSpan {
 }
 
 export interface BackendRequirementOut {
+  db_id?: string | null;
+  decision_note?: string | null;
+  deliverable_eligible: boolean;
+  deliverable_checked: boolean;
+  manually_confirmed: boolean;
+  resolved_at?: string | null;
   id: string;
   title: string;
   category: BackendRequirementCategory;
@@ -68,6 +74,9 @@ export interface BackendRequirementOut {
 }
 
 export interface BackendQuestionOut {
+  db_id?: string | null;
+  answer?: string | null;
+  answered_at?: string | null;
   id: string;
   requirement_id: string;
   question: string;
@@ -78,10 +87,12 @@ export interface BackendAnalysisSummary {
   confirmed: number;
   unclear: number;
   missing: number;
+  out_of_scope: number;
   unverified_quotes: number;
 }
 
 export interface BackendAnalysisResponse {
+  readiness: "ready" | "review" | "draft";
   analysis_id: string;
   project_id: string;
   version_id: string;
@@ -92,7 +103,21 @@ export interface BackendAnalysisResponse {
   questions: BackendQuestionOut[];
 }
 
+export type Resolution =
+  | { kind: "requirements"; id: string; status?: BackendRequirementStatus; decision_note?: string | null; deliverable_checked?: boolean }
+  | { kind: "questions"; id: string; answer: string | null; confirm_requirement?: boolean; decision_note?: string };
+
+export interface ResolutionResult {
+  analysis_id: string;
+  requirement?: BackendRequirementOut | null;
+  question?: BackendQuestionOut;
+  summary?: BackendAnalysisSummary | null;
+  readiness?: BackendAnalysisResponse["readiness"] | null;
+  brief?: BackendBriefOut | null;
+}
+
 export interface BackendBriefOut {
+  version: number;
   id: string;
   project_id: string;
   version_id: string | null;
@@ -406,14 +431,21 @@ export const api = {
     });
   },
 
-  getLatestBrief(projectId: string): Promise<BackendBriefOut> {
-    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief`);
+  getLatestBrief(projectId: string, versionId?: string): Promise<BackendBriefOut> {
+    return request<BackendBriefOut>(`/api/projects/${encodeURIComponent(projectId)}/brief` + (versionId ? "?version_id=" + encodeURIComponent(versionId) : ""));
   },
 
-  updateBrief(briefId: string, content: string): Promise<BackendBriefOut> {
+  resolve({kind, id, ...fields}: Resolution, expected_brief_version?: number) {
+    return request<ResolutionResult>("/api/" + kind + "/" + encodeURIComponent(id), {
+      method: "PATCH",
+      body: JSON.stringify({ ...fields, expected_brief_version }),
+    });
+  },
+
+  updateBrief(briefId: string, content: string, expected_version: number): Promise<BackendBriefOut> {
     return request<BackendBriefOut>(`/api/briefs/${encodeURIComponent(briefId)}`, {
       method: "PATCH",
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, expected_version }),
     });
   },
 

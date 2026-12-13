@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
-RequirementStatus = Literal["confirmed", "unclear", "missing"]
+RequirementStatus = Literal["confirmed", "unclear", "missing", "out_of_scope"]
+LLMRequirementStatus = Literal["confirmed", "unclear", "missing"]
+ProjectReadiness = Literal["draft", "review", "ready"]
 RequirementCategory = Literal[
     "objective",
     "feature",
@@ -37,6 +39,8 @@ class BriefGenerateIn(BaseModel):
 
 class BriefUpdateIn(BaseModel):
     content: str = Field(..., min_length=1, max_length=100000)
+    expected_version: Optional[int] = Field(default=None, ge=1)
+    expected_updated_at: Optional[datetime] = None
 
 
 class BriefOut(BaseModel):
@@ -44,6 +48,7 @@ class BriefOut(BaseModel):
     project_id: str
     version_id: Optional[str] = None
     content: str
+    version: int = 1
     updated_at: datetime
 
 
@@ -74,6 +79,21 @@ class ProjectDetailOut(BaseModel):
 
 class AnalyzeRequestIn(BaseModel):
     force_reanalysis: bool = False
+    confirm_reset: bool = False
+
+
+class RequirementUpdateIn(BaseModel):
+    status: Optional[RequirementStatus] = None
+    decision_note: Optional[str] = Field(default=None, max_length=5000)
+    deliverable_checked: Optional[bool] = None
+    expected_brief_version: Optional[int] = Field(default=None, ge=1)
+
+
+class QuestionUpdateIn(BaseModel):
+    answer: Optional[str] = Field(default=None, max_length=5000)
+    confirm_requirement: bool = False
+    decision_note: Optional[str] = Field(default=None, max_length=5000)
+    expected_brief_version: Optional[int] = Field(default=None, ge=1)
 
 
 # --- Frozen API Output Schemas (Member 2 & 3 Contract) ---
@@ -88,6 +108,7 @@ class EvidenceSpan(BaseModel):
 
 class RequirementOut(BaseModel):
     id: str = Field(..., examples=["REQ-001"])
+    db_id: Optional[str] = None
     title: str
     category: RequirementCategory
     status: RequirementStatus
@@ -95,19 +116,28 @@ class RequirementOut(BaseModel):
     evidence_verified: bool
     evidence_spans: list[EvidenceSpan] = Field(default_factory=list)
     reason: Optional[str] = None
+    decision_note: Optional[str] = None
+    resolved_at: Optional[datetime] = None
+    manually_confirmed: bool = False
+    deliverable_eligible: bool = False
+    deliverable_checked: bool = False
 
 
 class QuestionOut(BaseModel):
     id: str = Field(..., examples=["Q-001"])
+    db_id: Optional[str] = None
     requirement_id: str
     question: str
     priority: QuestionPriority
+    answer: Optional[str] = None
+    answered_at: Optional[datetime] = None
 
 
 class AnalysisSummary(BaseModel):
     confirmed: int
     unclear: int
     missing: int
+    out_of_scope: int = 0
     unverified_quotes: int
 
 
@@ -116,10 +146,28 @@ class AnalysisResponse(BaseModel):
     project_id: str
     version_id: str
     status: Literal["completed", "partial"]
+    readiness: ProjectReadiness = "review"
     project_name: Optional[str] = None
     summary: AnalysisSummary
     requirements: list[RequirementOut]
     questions: list[QuestionOut]
+
+
+class RequirementResolutionOut(BaseModel):
+    requirement: RequirementOut
+    analysis_id: str
+    summary: AnalysisSummary
+    readiness: ProjectReadiness
+    brief: Optional[BriefOut] = None
+
+
+class QuestionAnswerOut(BaseModel):
+    question: QuestionOut
+    analysis_id: str
+    requirement: Optional[RequirementOut] = None
+    summary: Optional[AnalysisSummary] = None
+    readiness: Optional[ProjectReadiness] = None
+    brief: Optional[BriefOut] = None
 
 
 # --- Internal LLM Structured Output Schemas ---
@@ -131,7 +179,7 @@ class LLMRequirementItem(BaseModel):
     category: RequirementCategory = Field(
         description="Category of the requirement."
     )
-    status: RequirementStatus = Field(
+    status: LLMRequirementStatus = Field(
         description="confirmed if explicitly stated and clear; unclear if vague or contradictory; missing if omitted."
     )
     source_quote: Optional[str] = Field(
