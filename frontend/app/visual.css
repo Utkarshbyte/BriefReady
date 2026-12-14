@@ -2152,3 +2152,57 @@
 .tour-card-hero .tour-actions {
   justify-content: space-between;
 }
+
+.demo-btn-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.demo-wakeup-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(159, 140, 255, 0.38);
+  background: rgba(24, 20, 48, 0.92);
+  backdrop-filter: blur(12px);
+  color: var(--ink, #f4f2ff);
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.65);
+  max-width: 420px;
+  text-align: left;
+}
+
+.demo-wakeup-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  margin-top: 0;
+  width: 270px;
+  z-index: 60;
+}
+
+.demo-wakeup-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #a996ff;
+  box-shadow: 0 0 0 0 rgba(169, 150, 255, 0.7);
+  animation: demo-wakeup-pulse 1.4s infinite;
+}
+
+@keyframes demo-wakeup-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(169, 150, 255, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(169, 150, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(169, 150, 255, 0);
+  }
+}

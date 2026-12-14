@@ -197,17 +197,25 @@ export function LandingHome({
               </>
             ) : (
               <>
-                <button
-                  type="button"
-                  className="lh-btn"
-                  onClick={onDemo}
-                  disabled={demoPending}
-                  onMouseMove={attachMagnet}
-                  onMouseLeave={resetMagnet}
-                  title="Sign into premade demo account (judge-demo@briefready.app)"
-                >
-                  {demoPending ? "Signing in…" : "Demo"}
-                </button>
+                <div className="demo-btn-wrap">
+                  <button
+                    type="button"
+                    className="lh-btn"
+                    onClick={onDemo}
+                    disabled={demoPending}
+                    onMouseMove={attachMagnet}
+                    onMouseLeave={resetMagnet}
+                    title="Sign into premade demo account (judge-demo@briefready.app)"
+                  >
+                    {demoPending ? "Signing in…" : "Demo"}
+                  </button>
+                  {demoPending && (
+                    <div className="demo-wakeup-box demo-wakeup-popover" role="status" aria-live="polite">
+                      <span className="demo-wakeup-dot" aria-hidden="true" />
+                      <span>It may take 20–30s for the database to wake up, please stay here.</span>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   className="lh-btn"
@@ -275,6 +283,13 @@ export function LandingHome({
               Open Projects
             </button>
           </div>
+
+          {!currentUser && demoPending && (
+            <div className="demo-wakeup-box" role="status" aria-live="polite">
+              <span className="demo-wakeup-dot" aria-hidden="true" />
+              <span>It may take 20–30s for the database to wake up, please stay here.</span>
+            </div>
+          )}
 
           <div
             className="lh-tilt-stage"
@@ -489,6 +504,12 @@ export function LandingHome({
               Open Projects
             </button>
           </div>
+          {!currentUser && demoPending && (
+            <div className="demo-wakeup-box" role="status" aria-live="polite">
+              <span className="demo-wakeup-dot" aria-hidden="true" />
+              <span>It may take 20–30s for the database to wake up, please stay here.</span>
+            </div>
+          )}
         </section>
       </main>
     </div>

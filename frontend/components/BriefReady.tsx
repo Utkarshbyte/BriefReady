@@ -558,15 +558,23 @@ export function BriefReady() {
                   </div>
                 ) : (
                   <div className="auth-header-actions">
-                    <button
-                      type="button"
-                      className="btn subtle account-btn"
-                      onClick={handleDemoLogin}
-                      disabled={demoPending}
-                      title="Instant login as judge-demo@briefready.app"
-                    >
-                      {demoPending ? "Signing in…" : "Demo"}
-                    </button>
+                    <div className="demo-btn-wrap">
+                      <button
+                        type="button"
+                        className="btn subtle account-btn"
+                        onClick={handleDemoLogin}
+                        disabled={demoPending}
+                        title="Instant login as judge-demo@briefready.app"
+                      >
+                        {demoPending ? "Signing in…" : "Demo"}
+                      </button>
+                      {demoPending && (
+                        <div className="demo-wakeup-box demo-wakeup-popover" role="status" aria-live="polite">
+                          <span className="demo-wakeup-dot" aria-hidden="true" />
+                          <span>It may take 20–30s for the database to wake up, please stay here.</span>
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
                       className="btn subtle account-btn"
