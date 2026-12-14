@@ -6,7 +6,7 @@ from app.api.routes.comparisons import router as comparisons_router
 from app.api.routes.shares import router as shares_router
 from app.api.routes.workspace import router as workspace_router
 from app.db.database import init_db
-from app.models import entities  # noqa: F401 — ensures tables register before create_all
+from app.models import entities  # noqa: F401 - ensures tables register before create_all
 
 db_init_error = init_db()
 

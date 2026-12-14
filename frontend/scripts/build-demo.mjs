@@ -32,7 +32,7 @@ if (!css || !script) throw new Error("The standalone demo bundle is incomplete."
 const licenses = await Promise.all(["space-grotesk", "ibm-plex-mono"].map(name =>
   readFile(resolve("node_modules", "@fontsource", name, "LICENSE"), "utf8")
 ));
-const fontNotice = licenses.join("\n\n").replaceAll("--", "—");
+const fontNotice = licenses.join("\n\n").replaceAll("--", "- -");
 
 await writeFile(output, `<!doctype html>
 <html lang="en">
@@ -40,7 +40,7 @@ await writeFile(output, `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Trace client requirements to the original request.">
-<title>BriefReady — Scope review</title>
+<title>BriefReady | Scope review</title>
 <!--\n${fontNotice}\n-->
 <style>${css}</style>
 </head>

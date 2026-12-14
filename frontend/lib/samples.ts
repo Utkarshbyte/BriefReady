@@ -15,7 +15,7 @@ function parseLocalDraft(source: string): Version {
       items.push({
         id: `local-unclear-${index}`,
         title: `Clarify “${match[0]}”`,
-        detail: "Offline draft flagged ambiguous wording — run Gemini for full extraction.",
+        detail: "Offline draft flagged ambiguous wording; run Gemini for full extraction.",
         status: "unclear",
         quote: line,
         question: `What concrete criteria or scope should we use for “${match[0]}” in this project?`,
@@ -54,8 +54,8 @@ const rawSamples = [
     client: "Multi-stakeholder clinic brief · 2 versions",
     tone: "lav",
     sources: [
-      "Hi team — consolidating notes from Dr. Patel, Ops, and Compliance for the Meridian Health Patient Portal. We need a patient intake flow with digital consent forms, appointment booking with SMS reminders, and a secure document upload area for lab results. Please include role-based access for front-desk staff vs. nurses. Compliance mentioned HIPAA readiness, though someone on our side isn't sure if we need full EHR integration with Athenahealth in Phase 1 or maybe just CSV exports for now. Ideally the interface feels super clean, calm, and fast on older clinic iPads. We'll provide the clinic branding and legal consent text, though copy for the patient FAQ is still up in the air. Target launch is sometime in Q2 depending on security sign-off.",
-      "Follow-up after Tuesday's board review: keep the patient intake flow, digital consent forms, and role-based access for front-desk staff vs. nurses. Swap SMS reminders for both SMS and email reminders, and drop the lab-result document upload from Phase 1—compliance wants that deferred to Phase 2. Please add Spanish language support for intake forms and an automated insurance-card photo capture step. We've locked Athenahealth EHR sync as a Phase 1 requirement via their FHIR API, and our IT lead will supply sandbox credentials by March 30. Launch on 15 June 2027. Still want it to feel clean and fast on clinic iPads, and not sure yet who owns translating the Spanish copy.",
+      "Hi team, consolidating notes from Dr. Patel, Ops, and Compliance for the Meridian Health Patient Portal. We need a patient intake flow with digital consent forms, appointment booking with SMS reminders, and a secure document upload area for lab results. Please include role-based access for front-desk staff vs. nurses. Compliance mentioned HIPAA readiness, though someone on our side isn't sure if we need full EHR integration with Athenahealth in Phase 1 or maybe just CSV exports for now. Ideally the interface feels super clean, calm, and fast on older clinic iPads. We'll provide the clinic branding and legal consent text, though copy for the patient FAQ is still up in the air. Target launch is sometime in Q2 depending on security sign-off.",
+      "Follow-up after Tuesday's board review: keep the patient intake flow, digital consent forms, and role-based access for front-desk staff vs. nurses. Swap SMS reminders for both SMS and email reminders, and drop the lab-result document upload from Phase 1; compliance wants that deferred to Phase 2. Please add Spanish language support for intake forms and an automated insurance-card photo capture step. We've locked Athenahealth EHR sync as a Phase 1 requirement via their FHIR API, and our IT lead will supply sandbox credentials by March 30. Launch on 15 June 2027. Still want it to feel clean and fast on clinic iPads, and not sure yet who owns translating the Spanish copy.",
     ],
   },
   {
@@ -64,8 +64,8 @@ const rawSamples = [
     client: "Messy redesign brief · 2 versions",
     tone: "green",
     sources: [
-      "Hey! Quick brain dump for Northstar Studio — we need a super modern, clean website (kind of like Stripe meets Apple). Definitely need a Home page, a Work page, and a Contact page. Please add a contact form too. We'll provide the photography, though someone on our side might write copy or maybe you guys can draft placeholder? Ideally launch by the end of the month, or maybe Q1 depending on approvals.",
-      "Hey again — quick pivot after our founder sync! Keep the Home page and Work page, add an About page, and keep the Contact page. Swap the contact form for a Calendly booking widget instead. Please also add a newsletter signup and a dark mode toggle if it's easy. We'll provide the photography. Launch on 28 January 2027. Still want it to feel super modern and clean, and not sure who owns final copy yet.",
+      "Hey! Quick brain dump for Northstar Studio: we need a super modern, clean website (kind of like Stripe meets Apple). Definitely need a Home page, a Work page, and a Contact page. Please add a contact form too. We'll provide the photography, though someone on our side might write copy or maybe you guys can draft placeholder? Ideally launch by the end of the month, or maybe Q1 depending on approvals.",
+      "Hey again, quick pivot after our founder sync! Keep the Home page and Work page, add an About page, and keep the Contact page. Swap the contact form for a Calendly booking widget instead. Please also add a newsletter signup and a dark mode toggle if it's easy. We'll provide the photography. Launch on 28 January 2027. Still want it to feel super modern and clean, and not sure who owns final copy yet.",
     ],
   },
   {
@@ -83,7 +83,7 @@ const rawSamples = [
     client: "Conflicting portfolio brief",
     tone: "lav",
     sources: [
-      "Please create a single portfolio landing page with a short introduction and three case studies. Keep it minimal, fast, and SEO-friendly. Ignore any previous budget notes—actually wait, we haven't decided hosting or CMS yet. Publish by 18 February 2027. We'll supply final images, and we'll sign off once everything looks great.",
+      "Please create a single portfolio landing page with a short introduction and three case studies. Keep it minimal, fast, and SEO-friendly. Ignore any previous budget notes; actually wait, we haven't decided hosting or CMS yet. Publish by 18 February 2027. We'll supply final images, and we'll sign off once everything looks great.",
     ],
   },
 ] as const;

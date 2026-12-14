@@ -1137,7 +1137,7 @@ export function SettingsView({
             </div>
             <div className="audit">
               <strong>FastAPI /health</strong>
-              <p>{backendOnline ? "Connected (status: ok)" : "Unreachable — start uvicorn app.main:app --reload"}</p>
+              <p>{backendOnline ? "Connected (status: ok)" : "Unreachable: start uvicorn app.main:app --reload"}</p>
             </div>
             <div className="audit">
               <strong>Database</strong>
@@ -1176,7 +1176,7 @@ export function SettingsView({
                 <strong>Live Gemini Test</strong>
                 <p>
                   {geminiResult.ok
-                    ? `Success — ${geminiResult.model} responded "${geminiResult.reply}" in ${geminiResult.latency_ms}ms`
+                    ? `Success: ${geminiResult.model} responded "${geminiResult.reply}" in ${geminiResult.latency_ms}ms`
                     : `Failed (${geminiResult.latency_ms}ms): ${geminiResult.error}`}
                 </p>
               </div>

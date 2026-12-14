@@ -481,7 +481,7 @@ export function LandingHome({
             <span className="lh-grad-text">Zero surprises.</span>
           </h2>
           <p>
-            Jump straight into the live app with one click using our demo account—or create your own private workspace.
+            Jump straight into the live app with one click using our demo account, or create your own private workspace.
           </p>
           <div className="lh-hero-cta">
             <button

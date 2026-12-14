@@ -1,4 +1,4 @@
-# BriefReady — Backend & Scope Intelligence
+# BriefReady | Backend & Scope Intelligence
 
 > *From vague client requests to verified project scope.*
 
@@ -68,9 +68,9 @@ BriefReady/
 
 ### 2. Evidence-First Requirement Extraction
 - **Purpose:** Wraps untrusted client text in `<client_request>` tags to prevent prompt injection, calls Gemini for structured requirements, and classifies each item as:
-  - `confirmed` — explicitly stated and clear
-  - `unclear` — vague, subjective, or contradictory
-  - `missing` — critical project decision omitted (e.g., deadline, hosting, roles)
+  - `confirmed`: explicitly stated and clear
+  - `unclear`: vague, subjective, or contradictory
+  - `missing`: critical project decision omitted (e.g., deadline, hosting, roles)
 - **Files:** `provider.py`, `extract_requirements.txt`, `analysis_service.py`
 
 ### 3. Deterministic Evidence Validator

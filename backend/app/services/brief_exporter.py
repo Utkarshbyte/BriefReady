@@ -113,7 +113,7 @@ def export_brief_markdown(
     verified_count = sum(1 for r in analysis.requirements if r.evidence_verified)
 
     lines: list[str] = [
-        f"# {title} — Client Scope Brief",
+        f"# {title} - Client Scope Brief",
         "",
         f"- **Version:** v{version_number} (`{analysis.version_id}`)",
         f"- **Analysis ID:** `{analysis.analysis_id}` ({analysis.status})",

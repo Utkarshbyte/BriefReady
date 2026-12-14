@@ -709,7 +709,7 @@ export function BriefReady() {
           {
             id: "intro",
             title: "Walking you through the dashboard",
-            description: "First we'll show you around the dashboard—where to paste or upload client briefs and manage your projects. Then we'll open a live sample run.",
+            description: "First we'll show you around the dashboard, where to paste or upload client briefs and manage your projects. Then we'll open a live sample run.",
             onEnter: () => setView("dashboard"),
           },
           {
@@ -731,14 +731,14 @@ export function BriefReady() {
           {
             id: "sample-intro",
             title: "Now let's look at a sample run",
-            description: "We'll open a sample project and walk through every tab—Review, Original Request, Export, Editable Brief, Client Questions, Share, Revisions, and Scope Compare.",
+            description: "We'll open a sample project and walk through every tab: Review, Original Request, Export, Editable Brief, Client Questions, Share, Revisions, and Scope Compare.",
             onEnter: () => setView("dashboard"),
           },
           {
             id: "requirements",
             selector: '[data-tour="workspace-requirements"]',
             highlightSelector: '[data-tour="tab-review"]',
-            title: "Review tab — Requirements",
+            title: "Review tab: Requirements",
             description: "Filter by status, check source quotes, or open Resolve to confirm a requirement with a decision note or mark it Out of scope.",
             onEnter: () => {
               const target = projects.find(p => p.versions.length > 1) ?? projects[0];
@@ -821,7 +821,7 @@ export function BriefReady() {
             selector: '[data-tour="compare-view"]',
             highlightSelector: '[data-tour="nav-compare"]',
             title: "Scope compare (v1 vs v2)",
-            description: "See exactly what was Added, Modified, or Omitted between client versions—combining deterministic similarity checks with Gemini.",
+            description: "See exactly what was Added, Modified, or Omitted between client versions, combining deterministic similarity checks with Gemini.",
             onEnter: () => {
               const multi = projects.find(p => p.versions.length > 1) ?? projects[0];
               if (multi) {

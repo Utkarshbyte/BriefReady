@@ -212,7 +212,7 @@ export function buildStructuredExportMarkdown(
   const verifiedCount = version.items.filter(item => item.evidenceVerified).length;
 
   const lines: string[] = [
-    `# ${project.name} — Client Scope Brief`,
+    `# ${project.name} - Client Scope Brief`,
     ``,
     `- **Version:** v${versionNumber}`,
     `- **Summary:** ${counts.confirmed} confirmed · ${counts.unclear} unclear · ${counts.missing} missing · ${counts.out_of_scope} out of scope · ${verifiedCount} verified quotes`,
@@ -236,7 +236,7 @@ export function buildStructuredExportMarkdown(
       const range = quoteRange(version, item);
       const evidence =
         item.status === "missing"
-          ? `Missing${item.detail ? ` — ${item.detail}` : ""}`
+          ? `Missing${item.detail ? ` - ${item.detail}` : ""}`
           : item.quote
             ? `${range ? `Verified [${range.start}:${range.end}]` : "Unverified"}: "${item.quote}"`
             : item.detail;

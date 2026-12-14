@@ -204,11 +204,11 @@ def seed_demo_workspace(db: Session, user: User) -> None:
             content=(
                 "# Project Brief: Northstar Studio (v2)\n\n"
                 "## Confirmed Scope\n"
-                "- **5-page marketing website** — “5-page marketing website”\n"
-                "- **Contact form** — “contact form”\n"
-                "- **Client portal login** — “client portal login”\n"
-                "- **Case study filters** — “case study filters”\n"
-                "- **Target launch date May 15** — “Target launch date is May 15.”\n"
+                "- **5-page marketing website** - “5-page marketing website”\n"
+                "- **Contact form** - “contact form”\n"
+                "- **Client portal login** - “client portal login”\n"
+                "- **Case study filters** - “case study filters”\n"
+                "- **Target launch date May 15** - “Target launch date is May 15.”\n"
             ),
         )
     )
@@ -270,7 +270,7 @@ def seed_demo_workspace(db: Session, user: User) -> None:
     p2_text = (
         "Hi team, we need a customer portal with email login and an admin dashboard. "
         "Make sure the dashboard loads super fast and works nicely on phones. "
-        "Please include order exports too—who handles hosting setup?"
+        "Please include order exports too; who handles hosting setup?"
     )
     p2 = Project(user_id=user.id, name="Pulse Commerce Portal")
     db.add(p2)
@@ -365,8 +365,8 @@ def seed_demo_workspace(db: Session, user: User) -> None:
             content=(
                 "# Project Brief: Pulse Commerce Portal (v1)\n\n"
                 "## Confirmed Scope\n"
-                "- **Customer portal with email login** — “customer portal with email login”\n"
-                "- **Mobile-friendly admin dashboard** — “admin dashboard”\n\n"
+                "- **Customer portal with email login** - “customer portal with email login”\n"
+                "- **Mobile-friendly admin dashboard** - “admin dashboard”\n\n"
                 "## Open Decisions\n"
                 "- Define target dashboard speed and dataset size.\n"
                 "- Confirm who owns hosting setup.\n"
@@ -376,7 +376,7 @@ def seed_demo_workspace(db: Session, user: User) -> None:
 
     # Project 3: Meridian Health Portal (complex multi-stakeholder brief, 2 versions + comparison)
     m_v1_text = (
-        "Hi team — consolidating notes from Dr. Patel, Ops, and Compliance for the Meridian Health Patient Portal. "
+        "Hi team, consolidating notes from Dr. Patel, Ops, and Compliance for the Meridian Health Patient Portal. "
         "We need a patient intake flow with digital consent forms, appointment booking with SMS reminders, and a "
         "secure document upload area for lab results. Please include role-based access for front-desk staff vs. nurses. "
         "Compliance mentioned HIPAA readiness, though someone on our side isn't sure if we need full EHR integration "
@@ -387,7 +387,7 @@ def seed_demo_workspace(db: Session, user: User) -> None:
     m_v2_text = (
         "Follow-up after Tuesday's board review: keep the patient intake flow, digital consent forms, and role-based "
         "access for front-desk staff vs. nurses. Swap SMS reminders for both SMS and email reminders, and drop the "
-        "lab-result document upload from Phase 1—compliance wants that deferred to Phase 2. Please add Spanish language "
+        "lab-result document upload from Phase 1; compliance wants that deferred to Phase 2. Please add Spanish language "
         "support for intake forms and an automated insurance-card photo capture step. We've locked Athenahealth EHR sync "
         "as a Phase 1 requirement via their FHIR API, and our IT lead will supply sandbox credentials by March 30. "
         "Launch on 15 June 2027. Still want it to feel clean and fast on clinic iPads, and not sure yet who owns "
@@ -669,13 +669,13 @@ def seed_demo_workspace(db: Session, user: User) -> None:
             content=(
                 "# Project Brief: Meridian Health Portal (v2)\n\n"
                 "## Confirmed Scope\n"
-                "- **Patient intake flow & digital consent forms** — “patient intake flow, digital consent forms”\n"
-                "- **Role-based access (front-desk vs. nurses)** — “role-based access for front-desk staff vs. nurses”\n"
-                "- **SMS and email reminders** — “both SMS and email reminders”\n"
-                "- **Spanish intake forms** — “Spanish language support for intake forms”\n"
-                "- **Insurance-card photo capture** — “automated insurance-card photo capture step”\n"
-                "- **Athenahealth FHIR API sync** — “Athenahealth EHR sync as a Phase 1 requirement via their FHIR API”\n"
-                "- **Target launch** — “Launch on 15 June 2027.”\n\n"
+                "- **Patient intake flow & digital consent forms** - “patient intake flow, digital consent forms”\n"
+                "- **Role-based access (front-desk vs. nurses)** - “role-based access for front-desk staff vs. nurses”\n"
+                "- **SMS and email reminders** - “both SMS and email reminders”\n"
+                "- **Spanish intake forms** - “Spanish language support for intake forms”\n"
+                "- **Insurance-card photo capture** - “automated insurance-card photo capture step”\n"
+                "- **Athenahealth FHIR API sync** - “Athenahealth EHR sync as a Phase 1 requirement via their FHIR API”\n"
+                "- **Target launch** - “Launch on 15 June 2027.”\n\n"
                 "## Open Decisions\n"
                 "- Confirm ownership of Spanish medical copy translation.\n"
                 "- Specify supported clinic iPad models and iPadOS versions.\n"

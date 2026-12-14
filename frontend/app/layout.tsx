@@ -4,7 +4,7 @@ import "./base.css";
 import "./visual.css";
 
 export const metadata: Metadata = {
-  title: "BriefReady — Scope review",
+  title: "BriefReady | Scope review",
   description: "Trace requirements to the client's words and see what changed between versions.",
 };
 

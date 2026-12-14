@@ -288,7 +288,7 @@ class TestDocumentUploadAndExportAPI(unittest.TestCase):
         brief_id = brf_res.json()["id"]
 
         custom_brief = (
-            "# Finalized Scope — Project Horizon\n\n"
+            "# Finalized Scope - Project Horizon\n\n"
             "- **Auth**: Deliver “email and password login” in Phase 1.\n"
             "- **Next step**: Confirm SLA → lock sprint dates.\n"
         )
@@ -308,7 +308,7 @@ class TestDocumentUploadAndExportAPI(unittest.TestCase):
         self.assertIn("text/markdown", md_res.headers["content-type"])
         self.assertIn("project-horizon-v1-brief.md", md_res.headers["content-disposition"])
         md_text = md_res.content.decode("utf-8")
-        self.assertIn("Finalized Scope — Project Horizon", md_text)
+        self.assertIn("Finalized Scope - Project Horizon", md_text)
         self.assertIn("## Verified Requirements Table", md_text)
         self.assertIn("REQ-001", md_text)
         self.assertIn("email and password login", md_text)

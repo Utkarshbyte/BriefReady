@@ -1,6 +1,6 @@
 # BriefReady
 
-**BriefReady** is an evidence-first, AI-powered project intelligence platform. It turns raw, vague client requests into structured, quote-verified project briefs—highlighting missing requirements, flagging ambiguities, generating targeted clarification questions, and comparing scope changes across revisions.
+**BriefReady** is an evidence-first, AI-powered project intelligence platform. It turns raw, vague client requests into structured, quote-verified project briefs, highlighting missing requirements, flagging ambiguities, generating targeted clarification questions, and comparing scope changes across revisions.
 
 ---
 
@@ -18,11 +18,11 @@ https://github.com/user-attachments/assets/92e13806-27ba-406c-af3f-5411eb45bc2c
 
 ## Key Features
 
-- **Quote-Verified Requirements** — Breaks client messages into structured items (**Confirmed**, **Unclear**, **Missing**) backed by deterministic Python verification and exact quote highlighting.
-- **Ambiguity & Gap Detection** — Surfaces vague wording and missing details early, with AI-generated clarification questions you can regenerate or send to the client.
-- **Scope Comparison** — Diffs any two versions of a brief to clearly show what was **Added**, **Changed**, or **Removed** across revisions.
-- **FastAPI + Gemini with Offline Fallback** — Connects to the FastAPI + Google Gemini backend when available, and automatically falls back to **Offline demo** mode with seeded sample projects if the backend is unreachable.
-- **Auth & Encrypted Storage** — Supports JWT authentication, bcrypt password hashing, and Fernet field encryption with SQLite (local) or PostgreSQL / Supabase (production).
+- **Quote-Verified Requirements:** Breaks client messages into structured items (**Confirmed**, **Unclear**, **Missing**) backed by deterministic Python verification and exact quote highlighting.
+- **Ambiguity & Gap Detection:** Surfaces vague wording and missing details early, with AI-generated clarification questions you can regenerate or send to the client.
+- **Scope Comparison:** Diffs any two versions of a brief to clearly show what was **Added**, **Changed**, or **Removed** across revisions.
+- **FastAPI + Gemini with Offline Fallback:** Connects to the FastAPI + Google Gemini backend when available, and automatically falls back to **Offline demo** mode with seeded sample projects if the backend is unreachable.
+- **Auth & Encrypted Storage:** Supports JWT authentication, bcrypt password hashing, and Fernet field encryption with SQLite (local) or PostgreSQL / Supabase (production).
 
 ---
 
@@ -121,15 +121,15 @@ You can deploy both `backend/` and `frontend/` on Vercel (either using the root 
 1. **Backend (`backend/`)**
    - Set **Root Directory** to `backend` (uses `backend/vercel.json`).
    - Add environment variables:
-     - `GEMINI_API_KEY` — your Google Gemini API key
-     - `GEMINI_MODEL` — e.g. `gemini-3.1-flash-lite`
-     - `DATABASE_URL` — your PostgreSQL / Supabase connection string (`postgresql://...`). *If omitted, falls back to ephemeral `/tmp/briefready.db` on Vercel.*
-     - `JWT_SECRET_KEY` & `FIELD_ENCRYPTION_KEY` — production secrets
+     - `GEMINI_API_KEY`: your Google Gemini API key
+     - `GEMINI_MODEL`: e.g. `gemini-3.1-flash-lite`
+     - `DATABASE_URL`: your PostgreSQL / Supabase connection string (`postgresql://...`). *If omitted, falls back to ephemeral `/tmp/briefready.db` on Vercel.*
+     - `JWT_SECRET_KEY` & `FIELD_ENCRYPTION_KEY`: production secrets
 
 2. **Frontend (`frontend/`)**
    - Set **Root Directory** to `frontend`.
    - Add environment variable:
-     - `NEXT_PUBLIC_API_URL` — your deployed backend URL (e.g. `https://briefready-api.vercel.app`)
+     - `NEXT_PUBLIC_API_URL`: your deployed backend URL (e.g. `https://briefready-api.vercel.app`)
 
 ---
 

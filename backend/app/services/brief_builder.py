@@ -25,7 +25,7 @@ def _inline(value: str) -> str:
 
 
 def _format_requirement_line(req: RequirementOut) -> str:
-    quote = f' — *"{req.source_quote}"*' if req.source_quote else ""
+    quote = f' - *"{req.source_quote}"*' if req.source_quote else ""
     reason = f" ({req.reason})" if req.reason else ""
     if req.status == "out_of_scope":
         badge = " [out of scope]"
@@ -40,27 +40,27 @@ def _format_requirement_line(req: RequirementOut) -> str:
     else:
         badge = ""
 
-    decision = f" — Decision: *{_inline(req.decision_note)}*" if req.decision_note and req.decision_note.strip() else ""
+    decision = f" - Decision: *{_inline(req.decision_note)}*" if req.decision_note and req.decision_note.strip() else ""
     return f"- **{req.id} ({req.category})**: {req.title}{badge}{quote}{reason}{decision}"
 
 
 def _format_question_line(q: QuestionOut) -> str:
     base = f"- **{q.id}** (`{q.requirement_id}`, {q.priority}): {q.question}"
     if q.answer and q.answer.strip():
-        return f"{base} — *Client answer:* {_inline(q.answer)}"
+        return f"{base} - *Client answer:* {_inline(q.answer)}"
     return base
 
 
 def _format_fallback_req_line(req: RequirementOut) -> str:
     status_lbl = _STATUS_LABEL.get(req.status, req.status)
-    note = f" — Decision: *{_inline(req.decision_note)}*" if req.decision_note and req.decision_note.strip() else ""
+    note = f" - Decision: *{_inline(req.decision_note)}*" if req.decision_note and req.decision_note.strip() else ""
     tag = " (manually confirmed)" if req.manually_confirmed and not req.evidence_verified else ""
     return f"- **[{req.id}]** *{status_lbl}*{tag}: {req.title}{note}"
 
 
 def _format_fallback_q_line(q: QuestionOut) -> str:
     ans = _inline(q.answer) if q.answer else ""
-    return f"- **[{q.id}]** (`{q.requirement_id}`): {q.question} — *Client answer:* {ans}"
+    return f"- **[{q.id}]** (`{q.requirement_id}`): {q.question} - *Client answer:* {ans}"
 
 
 def build_markdown_brief(project_name: str, version_number: int, analysis: AnalysisResponse) -> str:
